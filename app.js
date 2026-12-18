@@ -108,6 +108,14 @@ function renderAll(opts = {}) {
 $("#prev-day").addEventListener("click", () => { flushSave(); current = addDays(current, -1); renderToday(); });
 $("#next-day").addEventListener("click", () => { flushSave(); if (current < todayKey()) { current = addDays(current, 1); renderToday(); } });
 $("#go-today").addEventListener("click", () => { flushSave(); current = todayKey(); renderToday(); });
+// Calendar button: jump to any past day
+const datePick = $("#date-pick");
+datePick.addEventListener("click", () => { try { datePick.showPicker(); } catch {} });
+datePick.addEventListener("change", () => {
+  const v = datePick.value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v > todayKey()) { datePick.value = current; return; }
+  flushSave(); current = v; renderToday(); window.scrollTo(0, 0);
+});
 
 // build scales + tags once
 function buildScale(el, field, words) {
@@ -197,9 +205,9 @@ function renderToday({ fromSync = false } = {}) {
   const sub = fmt(current, { weekday: isToday || diff === 1 ? "long" : undefined, day: "numeric", month: "long", year: diff > 300 ? "numeric" : undefined });
   $("#go-today").hidden = isToday;
   $("#go-today").textContent = isToday ? "" : "Back to today";
-  let subEl = $("#date-sub");
-  if (!subEl) { subEl = document.createElement("p"); subEl.id = "date-sub"; subEl.className = "muted small"; subEl.style.margin = "2px 0 0"; $("#date-label").after(subEl); }
-  subEl.textContent = sub;
+  $("#date-sub").textContent = sub;
+  $("#date-pick").max = today;
+  $("#date-pick").value = current;
   $("#next-day").disabled = isToday;
 
   // scales & tags

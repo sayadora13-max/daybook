@@ -1,7 +1,7 @@
 /* Daybook service worker: lets the app open without internet.
    App files: try the network first (so updates show up), fall back to the saved copy.
    Firebase library files from Google's CDN: use the saved copy (they never change). */
-const CACHE = "daybook-v1";
+const CACHE = "daybook-v2";
 const APP_FILES = [
   "./", "index.html", "styles.css", "app.js", "db.js", "prompts.js", "firebase-config.js",
   "manifest.webmanifest", "SETUP-GUIDE.html",
