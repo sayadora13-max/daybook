@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Daybook</title>
+  <meta name="description" content="A private, research-based daily journal.">
+  <meta name="theme-color" content="#2f6f68">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Daybook">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    // Apply the saved theme before the page draws, to avoid a flash.
+    document.documentElement.dataset.theme = localStorage.getItem("daybook:theme") || "auto";
+  </script>
+</head>
+<body>
+  <div id="app">
+    <!-- Loading -->
+    <div id="screen-loading" class="screen center-screen">
+      <div class="logo-mark" aria-hidden="true">D</div>
+      <p class="muted">Opening your journal…</p>
+    </div>
+
+    <!-- Sign in (only when sync is set up) -->
+    <section id="screen-auth" class="screen center-screen" hidden>
+      <div class="auth-card card">
+        <div class="logo-mark" aria-hidden="true">D</div>
+        <h1>Daybook</h1>
+        <p class="muted">Sign in to your journal. Use the same login on your phone and laptop.</p>
+        <form id="auth-form" autocomplete="on">
+          <label>Email
+            <input type="email" id="auth-email" autocomplete="username" required>
+          </label>
+          <label>Password
+            <input type="password" id="auth-password" autocomplete="current-password" minlength="6" required>
+          </label>
+          <p id="auth-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="btn primary wide" id="auth-signin">Sign in</button>
+          <button type="button" class="btn wide" id="auth-signup">Create my journal login</button>
+          <button type="button" class="btn link" id="auth-reset">Forgot password?</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Main app -->
+    <div id="main" hidden>
+      <header class="topbar">
+        <div class="brand"><span class="logo-mark small" aria-hidden="true">D</span> Daybook</div>
+        <div class="topbar-right">
+          <span id="save-status" class="save-status" aria-live="polite"></span>
+          <span id="streak-chip" class="chip" title="Days in a row with an entry"></span>
+        </div>
+      </header>
+
+      <main>
+        <!-- TODAY -->
+        <section id="view-today" class="view">
+          <div class="date-nav">
+            <button class="icon-btn" id="prev-day" aria-label="Previous day">‹</button>
+            <div class="date-title">
+              <h1 id="date-label">Today</h1>
+              <button class="btn link small" id="go-today" hidden>Back to today</button>
+            </div>
+            <button class="icon-btn" id="next-day" aria-label="Next day">›</button>
+          </div>
+
+          <!-- To-dos for this day (written the evening before) -->
+          <article class="card" id="card-today-todos">
+            <h2><span class="step">✓</span> <span id="today-todos-title">Today's to-dos</span></h2>
+            <ul class="todo-list" id="today-todos"></ul>
+            <form class="todo-add" data-target="today">
+              <input type="text" placeholder="Add a to-do for today…" aria-label="Add a to-do for today" maxlength="200">
+              <button class="btn small" type="submit">Add</button>
+            </form>
+            <button class="btn link small" id="rollover-btn" hidden></button>
+          </article>
+
+          <!-- 1. Check-in -->
+          <article class="card">
+            <h2><span class="step">1</span> Check-in</h2>
+            <div class="scale-row">
+              <span class="scale-label">Mood</span>
+              <div class="scale" id="mood-scale" role="radiogroup" aria-label="Mood from 1 to 5"></div>
+            </div>
+            <div class="scale-row">
+              <span class="scale-label">Energy</span>
+              <div class="scale" id="energy-scale" role="radiogroup" aria-label="Energy from 1 to 5"></div>
+            </div>
+            <div class="tags" id="tags" aria-label="What affected today?"></div>
+          </article>
+
+          <!-- 2. Research question -->
+          <article class="card question-card">
+            <h2><span class="step">2</span> Today's question</h2>
+            <p class="prompt" id="prompt-text"></p>
+            <div class="prompt-meta">
+              <span id="prompt-source" class="source-tag"></span>
+              <button class="btn link small" id="swap-prompt">↻ Different question</button>
+            </div>
+            <textarea id="f-promptAnswer" rows="5" placeholder="Write freely…"></textarea>
+          </article>
+
+          <!-- 3. Worries -->
+          <article class="card">
+            <h2><span class="step">3</span> Worries today</h2>
+            <textarea id="f-worries" rows="3" placeholder="What's worrying you today?"></textarea>
+            <label class="sub-label" for="f-control">Which part is in my control? What's one small step?</label>
+            <textarea id="f-control" rows="2" placeholder="One small step I can take…"></textarea>
+          </article>
+
+          <!-- 4. Goal for tomorrow -->
+          <article class="card">
+            <h2><span class="step">4</span> Goal for tomorrow</h2>
+            <textarea id="f-goal" rows="2" placeholder="Tomorrow I want to…"></textarea>
+            <label class="sub-label" for="f-goalPlan">When and where will I do it?</label>
+            <input type="text" id="f-goalPlan" placeholder="e.g. At 9am, at my desk, before checking my phone">
+          </article>
+
+          <!-- 5. To-dos for tomorrow -->
+          <article class="card">
+            <h2><span class="step">5</span> <span id="tomorrow-todos-title">To-do list for tomorrow</span></h2>
+            <ul class="todo-list" id="tomorrow-todos"></ul>
+            <form class="todo-add" data-target="tomorrow">
+              <input type="text" placeholder="Add a to-do for tomorrow…" aria-label="Add a to-do for tomorrow" maxlength="200">
+              <button class="btn small" type="submit">Add</button>
+            </form>
+          </article>
+
+          <p class="muted center small-print">Everything saves automatically as you type.</p>
+        </section>
+
+        <!-- HISTORY -->
+        <section id="view-history" class="view" hidden>
+          <h1>History</h1>
+          <input type="search" id="search" placeholder="Search your entries…" aria-label="Search entries">
+          <div id="search-results" class="search-results" hidden></div>
+          <div id="calendar-wrap">
+            <div class="cal-nav">
+              <button class="icon-btn" id="cal-prev" aria-label="Previous month">‹</button>
+              <h2 id="cal-title"></h2>
+              <button class="icon-btn" id="cal-next" aria-label="Next month">›</button>
+            </div>
+            <div class="calendar" id="calendar"></div>
+            <div class="mood-legend" aria-label="Mood colours">
+              <span>Mood:</span>
+              <span class="legend-item"><i class="sw m1"></i>1 Very low</span>
+              <span class="legend-item"><i class="sw m2"></i>2 Low</span>
+              <span class="legend-item"><i class="sw m3"></i>3 Okay</span>
+              <span class="legend-item"><i class="sw m4"></i>4 Good</span>
+              <span class="legend-item"><i class="sw m5"></i>5 Great</span>
+            </div>
+            <div id="recent-list"></div>
+          </div>
+        </section>
+
+        <!-- TRENDS -->
+        <section id="view-trends" class="view" hidden>
+          <h1>Trends</h1>
+          <div class="segmented" id="range-picker" role="tablist" aria-label="Time range">
+            <button data-days="30" class="active" role="tab">30 days</button>
+            <button data-days="90" role="tab">90 days</button>
+            <button data-days="365" role="tab">1 year</button>
+          </div>
+          <div class="stats" id="stats"></div>
+          <article class="card chart-card">
+            <h2>Mood</h2>
+            <div class="chart" id="chart-mood"></div>
+          </article>
+          <article class="card chart-card">
+            <h2>Energy</h2>
+            <div class="chart" id="chart-energy"></div>
+          </article>
+          <article class="card">
+            <h2>What goes with better days</h2>
+            <p class="muted small">Average mood on days you tagged each item (in this time range).</p>
+            <div id="tag-insights"></div>
+          </article>
+        </section>
+
+        <!-- SETTINGS -->
+        <section id="view-settings" class="view" hidden>
+          <h1>Settings</h1>
+          <article class="card">
+            <h2>Sync</h2>
+            <p id="sync-status"></p>
+            <div id="leftover-box" hidden>
+              <p class="muted small" id="leftover-text"></p>
+              <button class="btn" id="leftover-upload">Copy them into my synced journal</button>
+            </div>
+            <button class="btn" id="sign-out" hidden>Sign out</button>
+          </article>
+          <article class="card">
+            <h2>Backup</h2>
+            <p class="muted small">Download all your entries as one file. Do this about once a month and keep the file in Google Drive or email it to yourself.</p>
+            <div class="btn-row">
+              <button class="btn primary" id="export-btn">Download backup</button>
+              <label class="btn" for="import-file">Restore from backup</label>
+              <input type="file" id="import-file" accept="application/json,.json" hidden>
+            </div>
+            <p id="backup-msg" class="muted small" aria-live="polite"></p>
+          </article>
+          <article class="card">
+            <h2>Appearance</h2>
+            <div class="segmented" id="theme-picker">
+              <button data-theme="auto">Automatic</button>
+              <button data-theme="light">Light</button>
+              <button data-theme="dark">Dark</button>
+            </div>
+          </article>
+          <article class="card">
+            <h2>Help</h2>
+            <p><a href="SETUP-GUIDE.html" target="_blank" rel="noopener">Open the how-to guide</a></p>
+            <p class="muted small">Daily questions draw on gratitude, expressive writing, CBT, self-compassion, values (ACT), savoring and other research. You can add your own in <code>prompts.js</code> (see section 6 of the guide).</p>
+            <p class="muted small">Daybook is a reflection tool, not therapy. If you're struggling, please reach out to someone you trust or a local helpline.</p>
+          </article>
+        </section>
+      </main>
+
+      <nav class="tabbar" aria-label="Main">
+        <button data-view="today" class="active"><span aria-hidden="true">✎</span>Today</button>
+        <button data-view="history"><span aria-hidden="true">▦</span>History</button>
+        <button data-view="trends"><span aria-hidden="true">∿</span>Trends</button>
+        <button data-view="settings"><span aria-hidden="true">⚙</span>Settings</button>
+      </nav>
+    </div>
+  </div>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+
+  <script src="firebase-config.js"></script>
+  <script src="prompts.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

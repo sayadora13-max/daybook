@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daybook: your guide</title>
+<style>
+  :root { --bg:#f7f4ee; --card:#fffdf9; --ink:#2a2926; --ink2:#5e5a53; --line:#e3ded4; --accent:#2f6f68; --soft:#e1eeeb; --warn:#fff4e0; --warnline:#f0c987; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151716; --card:#1d201f; --ink:#ebe7df; --ink2:#b9b4aa; --line:#313533; --accent:#6fb5a9; --soft:#23332f; --warn:#33291a; --warnline:#7a5f2c; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; padding:24px 18px 80px; }
+  h1 { font:600 2rem/1.2 Georgia,serif; margin:.2em 0 .3em; }
+  h2 { font:600 1.45rem/1.3 Georgia,serif; margin:2.2em 0 .4em; padding-top:.6em; border-top:2px solid var(--line); }
+  h3 { font-size:1.08rem; margin:1.6em 0 .3em; }
+  a { color:var(--accent); }
+  .lead { font-size:1.08rem; color:var(--ink2); }
+  ol, ul { padding-left:1.4em; } li { margin:.35em 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 18px; margin:14px 0; }
+  .check { background:var(--soft); border-radius:12px; padding:10px 14px; margin:14px 0; }
+  .check::before { content:"✅ Check: "; font-weight:700; }
+  .warn { background:var(--warn); border:1px solid var(--warnline); border-radius:12px; padding:10px 14px; margin:14px 0; }
+  .warn::before { content:"⚠️ "; }
+  .tip { border-left:4px solid var(--accent); padding:4px 14px; margin:14px 0; color:var(--ink2); }
+  .tip::before { content:"💡 Tip: "; font-weight:700; color:var(--ink); }
+  b.btn { display:inline-block; border:1px solid var(--line); background:var(--card); border-radius:7px; padding:0 7px; font-weight:600; white-space:nowrap; }
+  code { background:var(--soft); padding:1px 6px; border-radius:6px; font-size:.92em; word-break:break-word; }
+  pre { background:#1f2422; color:#e8efe9; padding:14px 16px; border-radius:12px; overflow-x:auto; font-size:.86rem; line-height:1.5; margin:8px 0; }
+  .copy { font:600 .85rem system-ui,sans-serif; background:var(--accent); color:#fff; border:0; border-radius:8px; padding:6px 12px; cursor:pointer; }
+  .toc { columns:2; column-gap:30px; } @media (max-width:560px){ .toc { columns:1; } }
+  .toc li { break-inside:avoid; }
+  .time { display:inline-block; font-size:.8rem; background:var(--soft); color:var(--accent); border-radius:99px; padding:1px 10px; margin-left:6px; vertical-align:middle; font-family:system-ui,sans-serif; font-weight:600; }
+  table { border-collapse:collapse; width:100%; font-size:.95rem; } td, th { border-bottom:1px solid var(--line); padding:8px 6px; text-align:left; vertical-align:top; }
+  .big-step { counter-increment: s; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p><a href="./">← Back to Daybook</a></p>
+<h1>Daybook: your guide</h1>
+<p class="lead">Everything technical is already set up for you: the online app, the private database and the login system. You only need the short steps below. They take about <b>5 minutes</b>.</p>
+
+<div class="card">
+  <b>Your app's address</b>
+  <p style="font-size:1.2rem;margin:.4em 0"><a href="https://sayadora13-max.github.io/daybook/">https://sayadora13-max.github.io/daybook/</a></p>
+  <p class="muted" style="margin:0">Bookmark it, or send it to yourself, so you can open it on your phone.</p>
+</div>
+
+<h3>Contents</h3>
+<ol class="toc">
+  <li><a href="#s1">Create your journal login</a></li>
+  <li><a href="#s2">Install on your phone</a></li>
+  <li><a href="#s3">Install on your laptop</a></li>
+  <li><a href="#s4">How to use it each day</a></li>
+  <li><a href="#s5">Back up once a month</a></li>
+  <li><a href="#s6">Add your own questions</a></li>
+  <li><a href="#s7">Costs, privacy &amp; the 2-year plan</a></li>
+  <li><a href="#s8">Troubleshooting</a></li>
+  <li><a href="#s9">What was set up for you (reference)</a></li>
+</ol>
+
+<!-- ===================================================== -->
+<h2 id="s1">1 · Create your journal login <span class="time">1 min</span></h2>
+<p>You do this once. It's the only part I couldn't do for you, because a password must be chosen by you.</p>
+<ol>
+  <li>On your laptop, open <a href="https://sayadora13-max.github.io/daybook/">https://sayadora13-max.github.io/daybook/</a>.</li>
+  <li>Type your <b>email</b> and choose a <b>new password just for your journal</b> (at least 6 characters; longer is better).</li>
+  <li>Click <b class="btn">Create my journal login</b>.</li>
+  <li>When the browser offers to save the password, say yes.</li>
+</ol>
+<div class="check">You see the "Today" screen. Tap <b>⚙ Settings</b> at the bottom: it should say <b>"Sync is on. Signed in as …"</b>.</div>
+<div class="tip">From now on you use this same email and password on every device. If you click "Create my journal login" again on another device, you'll get "already exists": use <b>Sign in</b> instead.</div>
+
+<!-- ===================================================== -->
+<h2 id="s2">2 · Install on your phone <span class="time">2 min</span></h2>
+<h3>📱 Android (Chrome)</h3>
+<ol>
+  <li>Open <b>Chrome</b> and go to <code>sayadora13-max.github.io/daybook</code>.</li>
+  <li>Tap the <b>⋮</b> menu (top right) → <b class="btn">Add to Home screen</b> (or <b class="btn">Install app</b>) → <b class="btn">Install</b>.</li>
+  <li>Open <b>Daybook</b> from your home screen and <b>Sign in</b> with your journal email and password.</li>
+</ol>
+<h3>📱 iPhone (must be Safari)</h3>
+<ol>
+  <li>Open <b>Safari</b> and go to <code>sayadora13-max.github.io/daybook</code>.</li>
+  <li>Tap the <b>Share</b> button (square with an up-arrow; in newer iOS it's behind <b>⋯</b>).</li>
+  <li>Scroll down and tap <b class="btn">Add to Home Screen</b> → <b class="btn">Add</b>.</li>
+  <li>Open Daybook from your home screen and <b>Sign in</b>.</li>
+</ol>
+<div class="check">Write one sentence on your laptop. Close and reopen the app on your phone: the sentence is there.</div>
+
+<!-- ===================================================== -->
+<h2 id="s3">3 · Install on your laptop <span class="time">1 min</span></h2>
+<ul>
+  <li><b>Chrome:</b> open the app address, then click the <b>install icon</b> at the right end of the address bar (a small screen with a down-arrow). If you don't see it: <b>⋮</b> → <b class="btn">Cast, save and share</b> → <b class="btn">Install page as app…</b>.</li>
+  <li><b>Edge:</b> <b>⋯</b> → <b class="btn">Apps</b> → <b class="btn">Install this site as an app</b>.</li>
+</ul>
+<p>Daybook then opens in its own window and appears in your Start menu.</p>
+<div class="tip">Daybook works offline. Write without internet and it syncs automatically when you're back online.</div>
+
+<!-- ===================================================== -->
+<h2 id="s4">4 · How to use it each day <span class="time">5–10 min</span></h2>
+<p>Best done in the <b>evening</b>:</p>
+<ol>
+  <li>Tick off <b>today's to-dos</b> (the list you wrote last night). Tap <b>↪ Bring over</b> to carry unfinished ones forward.</li>
+  <li><b>Check-in:</b> mood and energy (1–5), plus tags for what affected your day.</li>
+  <li>Answer <b>today's question</b>. Tap <b>↻ Different question</b> if it doesn't fit today. On Sundays it's a weekly-review question.</li>
+  <li><b>Worries:</b> write them down, then find the one part you can control.</li>
+  <li><b>Goal for tomorrow</b>, plus exactly <i>when and where</i> you'll do it.</li>
+  <li><b>To-do list for tomorrow</b>. Tomorrow it shows at the top as "Today's to-dos".</li>
+</ol>
+<p>Everything saves by itself. Use the ‹ › arrows at the top to fill in a day you missed. <b>History</b> shows a mood calendar and search; <b>Trends</b> shows your mood and energy over time and which habits go with better days.</p>
+
+<!-- ===================================================== -->
+<h2 id="s5">5 · Back up once a month <span class="time">2 min</span></h2>
+<ol>
+  <li>Settings → <b class="btn">Download backup</b>. A file like <code>daybook-backup-2027-01-31.json</code> is saved.</li>
+  <li>Put it in your Google Drive (or email it to yourself).</li>
+  <li>To restore: Settings → <b class="btn">Restore from backup</b> → choose the file. Restoring never deletes anything.</li>
+</ol>
+<div class="tip">Add a monthly reminder in your calendar: "Daybook backup".</div>
+
+<!-- ===================================================== -->
+<h2 id="s6">6 · Add your own questions (optional)</h2>
+<ol>
+  <li>Go to <a href="https://github.com/sayadora13-max/daybook/blob/main/prompts.js">github.com/sayadora13-max/daybook/blob/main/prompts.js</a> (you're already signed in to GitHub in Chrome).</li>
+  <li>Click the <b>✏️ pencil</b> icon ("Edit this file") at the top right of the file.</li>
+  <li>Find a category, for example <code>category: "Gratitude"</code>, and add a new line inside its <code>prompts: [ … ]</code> list, in exactly this format:
+<pre>      "What small thing made me proud today?",</pre>
+    The question goes <b>in "double quotes"</b>, with a <b>comma</b> at the end.
+    <div class="warn">If your question needs a quotation mark inside it, use a single quote <code>'</code>. A missing quote or comma can stop the app from loading. See Troubleshooting if that happens.</div></li>
+  <li>Click the green <b class="btn">Commit changes…</b> → <b class="btn">Commit changes</b>.</li>
+  <li>Wait 1–2 minutes, then close and reopen the app (sometimes twice) to see the change.</li>
+</ol>
+<p>The app has 362 daily and 52 weekly questions. You get the same question on all your devices each day, and none repeats for almost a year.</p>
+
+<!-- ===================================================== -->
+<h2 id="s7">7 · Costs, privacy &amp; the 2-year plan</h2>
+<ul>
+  <li><b>It's free and will stay free.</b> Your Firebase project is on the no-cost <b>Spark</b> plan with no card attached, so it <b>cannot</b> charge you. If Firebase ever suggests "Upgrade to Blaze", ignore it.</li>
+  <li><b>It doesn't depend on Claude.</b> It keeps working after your Claude subscription ends.</li>
+  <li><b>Who can read your journal?</b> Only someone signed in with <i>your</i> journal email and password. The database rules block everyone else.</li>
+  <li><b>What's public?</b> Only the app's code on GitHub (the questions, design, and so on). <b>None of your entries are on GitHub.</b> The Firebase settings in the code are normal for any website and are not a password.</li>
+</ul>
+<table>
+  <tr><th>Free limit</th><th>Your journal uses (after 2 years)</th></tr>
+  <tr><td>1 GB storage</td><td>about 2–5 MB</td></tr>
+  <tr><td>50,000 reads / day</td><td>about 1,500 each time you open the app</td></tr>
+  <tr><td>20,000 writes / day</td><td>a few hundred</td></tr>
+</table>
+
+<!-- ===================================================== -->
+<h2 id="s8">8 · Troubleshooting</h2>
+<h3>Forgot your password</h3>
+<p>On the sign-in screen, type your email, then tap <b>Forgot password?</b>. Check your inbox <i>and spam folder</i> for the reset email.</p>
+<h3>Entries don't appear on my other device</h3>
+<ul>
+  <li>Check that Settings on both devices says "Sync is on. Signed in as <i>the same email</i>".</li>
+  <li>Make sure the device that wrote the entry has been online since.</li>
+  <li>Fully close the app (swipe it away) and reopen it.</li>
+</ul>
+<h3>The app is blank or stuck on "Opening your journal…" after I edited a question</h3>
+<p>There's probably a missing quote or comma in <code>prompts.js</code>. On GitHub, open <code>prompts.js</code> → <b class="btn">History</b>, open the version before your change, and copy its text back (✏️ edit → paste → Commit). To find the exact line, press <b>F12</b> on your laptop in Chrome and look at the red message in the <b>Console</b> tab.</p>
+<h3>I changed something on GitHub but the app looks the same</h3>
+<p>Wait 2 minutes, then fully close and reopen the app twice. On a laptop you can also press <b>Ctrl + Shift + R</b>.</p>
+<h3>"Sync is blocked by your Firestore security rules"</h3>
+<p>Someone changed the rules. In the Firebase console, open <b>Firestore Database → Rules</b>, replace everything with the text in the file <code>firestore.rules</code> (on GitHub), and click <b>Publish</b>.</p>
+
+<!-- ===================================================== -->
+<h2 id="s9">9 · What was set up for you (reference)</h2>
+<p>You don't need this day-to-day. It's here so you know where everything is.</p>
+<table>
+  <tr><th>Thing</th><th>Where</th></tr>
+  <tr><td>The live app</td><td><a href="https://sayadora13-max.github.io/daybook/">sayadora13-max.github.io/daybook</a></td></tr>
+  <tr><td>The app's code (GitHub repository <code>daybook</code>, public)</td><td><a href="https://github.com/sayadora13-max/daybook">github.com/sayadora13-max/daybook</a>, in the GitHub account that's signed in to your Chrome</td></tr>
+  <tr><td>Hosting switch</td><td>GitHub repository → <b>Settings → Pages</b> (deploys from branch <code>main</code>, folder <code>/ (root)</code>)</td></tr>
+  <tr><td>Firebase project <code>daybook-journal</code> (ID <code>daybook-journal-9efe2</code>), free Spark plan</td><td><a href="https://console.firebase.google.com/project/daybook-journal-9efe2">console.firebase.google.com</a>, in the Google account signed in to your Chrome</td></tr>
+  <tr><td>Login system</td><td>Firebase → <b>Authentication</b>: Email/Password turned on; <code>sayadora13-max.github.io</code> added to Authorized domains. You can see (and delete) logins in the <b>Users</b> tab.</td></tr>
+  <tr><td>Database</td><td>Firebase → <b>Firestore Database</b> (Standard edition, location <code>nam5</code>, United States), with owner-only security rules</td></tr>
+  <tr><td>Settings turned off for privacy</td><td>Google Analytics, Gemini in Firebase, Google Developer Program sign-up</td></tr>
+</table>
+
+<p style="margin-top:3em" class="lead">That's all. Enjoy your Daybook. 🌿</p>
+</div>
+</body>
+</html>
