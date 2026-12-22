@@ -1,7 +1,7 @@
 {
   "name": "Daybook",
   "short_name": "Daybook",
-  "description": "A private, research-based daily journal.",
+  "description": "A private daily journal with questions inspired by psychology research.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

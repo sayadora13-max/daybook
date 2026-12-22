@@ -115,7 +115,7 @@ main { max-width: 640px; margin: 0 auto; padding: 8px 16px calc(96px + env(safe-
   display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
   background: var(--accent-soft); color: var(--accent); font-size: .8rem; font-weight: 700;
 }
-textarea, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="time"], select {
+textarea, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="time"], input[type="number"], .plan-row input[type="date"], select {
   width: 100%; font: inherit; color: var(--ink); background: var(--surface-2);
   border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; resize: vertical;
   transition: border-color .15s, background .15s;
@@ -262,7 +262,8 @@ label input { margin-top: 4px; }
 }
 .segmented button.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
-@media (min-width: 560px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+.stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (min-width: 560px) { .stats { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); } .stat:last-child:nth-child(odd) { grid-column: auto; } }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .stat .v { font: 600 1.5rem/1.1 var(--serif); }
 .stat .k { font-size: .75rem; color: var(--ink-2); margin-top: 4px; }
@@ -285,6 +286,27 @@ label input { margin-top: 4px; }
 .tag-row .bar { flex: 1; height: 10px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
 .tag-row .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
 .tag-row .val { width: 70px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.todo-list .todo-text small { display: block; color: var(--ink-3); font-size: .78rem; text-decoration: none; }
+.todo-list .up { margin-right: -14px; font-size: 1.1rem; }
+.todo-list .up:hover { color: var(--accent); }
+.plan-row input[type="date"] { width: 170px; }
+.plan-row { margin: 12px 0 0; font-size: .9rem; color: var(--ink-2); }
+.sleep-row { margin: 14px 0 0; font-size: .9rem; color: var(--ink-2); }
+.sleep-row input { width: 84px !important; text-align: center; }
+#upcoming { align-items: center; }
+/* quick version, and reading an older entry */
+.quick .full-only { display: none; }
+.quick .step { display: none; }
+.reading textarea, .reading #f-goalPlan, .reading #f-kindWords, .reading #f-sleep { background: none; border-color: transparent; padding-left: 0; padding-right: 0; resize: none; }
+.reading textarea { min-height: 0; field-sizing: content; }
+/* leave out whatever wasn't filled in that day */
+.reading textarea:placeholder-shown, .reading #f-goalPlan:placeholder-shown, .reading #f-kindWords:placeholder-shown,
+.reading .sub-label:has(+ :placeholder-shown), .reading .sleep-row:has(:placeholder-shown),
+.reading .writing-card:not(:has(textarea:not(:placeholder-shown), input:not(:placeholder-shown))),
+.reading .tag[data-tag][aria-pressed="false"], .reading .hint, .reading .optional, .reading .small-print { display: none; }
+.reading .scale button:disabled[aria-pressed="false"] { opacity: .4; }
+.reading .tag, .reading .scale button { cursor: default; }
 
 /* ---------- Support note, banners, lock, toast ---------- */
 .support-card { border-color: var(--accent); background: var(--accent-soft); }

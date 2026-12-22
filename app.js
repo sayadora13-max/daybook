@@ -16,15 +16,15 @@ const shortDate = (k) => fmt(k, { weekday: "short", day: "numeric", month: "shor
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-const TEXT_FIELDS = ["promptAnswer", "worries", "control", "goal", "goalPlan", "goodThings"];
+const TEXT_FIELDS = ["promptAnswer", "worries", "control", "goal", "goalPlan", "goodThings", "kindWords"];
 const TAGS = ["Slept well", "Poor sleep", "Exercise", "Outdoors", "Social", "Alone time", "Family",
-  "Studied", "Productive", "Creative", "Sick", "Late caffeine", "Alcohol", "Meditated", "Therapy", "Lots of screen time"];
+  "Studied", "Productive", "Creative", "Sick", "Late caffeine", "Alcohol", "Meditated", "Therapy", "Medication", "Period", "Lots of screen time"];
 const FEELINGS = ["Calm", "Content", "Grateful", "Hopeful", "Proud", "Excited",
   "Sad", "Lonely", "Anxious", "Stressed", "Overwhelmed", "Irritable", "Ashamed", "Numb"];
 const MOOD_WORDS = ["", "Very low", "Low", "Okay", "Good", "Great"];
 const ENERGY_WORDS = ["", "Drained", "Low", "Steady", "Good", "High"];
 
-const hasContent = (e) => !!e && !!(e.mood || e.energy || e.tags?.length || e.feelings?.length || TEXT_FIELDS.some((f) => (e[f] || "").trim()));
+const hasContent = (e) => !!e && !!(e.mood || e.energy || e.sleep || e.tags?.length || e.feelings?.length || TEXT_FIELDS.some((f) => (e[f] || "").trim()));
 // A day counts for the streak and calendar if you wrote something or finished a to-do.
 const isActive = (k) => hasContent(db.entries[k]) || db.todoItems(k).some((t) => t.done);
 const daysAgo = (k) => dayNumber(todayKey()) - dayNumber(k);
@@ -50,12 +50,22 @@ function promptFor(k) {
   if (parseKey(k).getDay() === 0) return WEEKLY_ORDER[Math.floor(n / 7) % WEEKLY_ORDER.length];
   return DAILY_ORDER[n % DAILY_ORDER.length];
 }
-const HEAVY = new Set(["Expressive writing"]);
+const HEAVY_TEXT = /suffering taught you|struggling as a child|grateful you went through/;
+const isHeavy = (p) => p.category === "Expressive writing" || HEAVY_TEXT.test(p.text);
 const GENTLE = ALL_DAILY.filter((p) => ["Self-compassion", "Savoring"].includes(p.category));
 window.__daybook = { promptFor, ALL_DAILY, ALL_WEEKLY }; // used by the self-check script
 
 /* ======================= state ======================= */
 let current = todayKey();
+let planDate = null; // a later day picked under "To-do list for tomorrow"
+let editDay = null;  // the past day that's open for editing (past entries open read-only)
+function setDay(k) {
+  flushSave();
+  current = k; planDate = null;
+  editDay = hasContent(db.entries[k]) ? null : k;
+}
+const isReading = () => current < todayKey() && editDay !== current && hasContent(db.entries[current]);
+const planKey = () => (planDate && planDate > current ? planDate : addDays(current, 1));
 let view = "today";
 let calMonth = (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
 let rangeDays = 30;
@@ -64,8 +74,10 @@ let rangeDays = 30;
 let locked = !!localStorage.getItem("daybook:pin");
 db.onAuth((user) => {
   $("#screen-loading").hidden = true;
-  current = todayKey();
+  setDay(todayKey());
   showScreens(user);
+  carriedFor = null;
+  if (user) maybeCarryOver();
 });
 function showScreens(user = db.user) {
   $("#screen-auth").hidden = !!user;
@@ -94,7 +106,7 @@ let lastSeenToday = todayKey(), hiddenAt = 0;
 function checkNewDay() {
   if (todayKey() === lastSeenToday) return;
   flushSave(); // anything still unsaved belongs to the old day
-  if (current === lastSeenToday) current = todayKey();
+  if (current === lastSeenToday) setDay(todayKey());
   lastSeenToday = todayKey();
   renderAll();
 }
@@ -102,13 +114,51 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { flushSave(); hiddenAt = Date.now(); return; }
   if (hiddenAt && Date.now() - hiddenAt > 60000 && localStorage.getItem("daybook:pin")) lockNow();
   checkNewDay();
+  maybeCarryOver();
 });
-setInterval(() => { // don't switch days in the middle of a sentence
+setInterval(() => {
+  maybeCarryOver();
+  // don't switch days in the middle of a sentence
   if (!/^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName || "")) checkNewDay();
 }, 30000);
 
+/* At midnight, unfinished to-dos from earlier days move to the new day by themselves
+   (when the app is open, otherwise the next time it opens). This follows the real
+   clock, not "My day ends at". The copy keeps the task's id, so a phone and a laptop
+   doing this at the same time still end up with one task. */
+const realToday = () => toKey(new Date());
+let carriedFor = null, carrying = false;
+function carryOver() {
+  const to = realToday();
+  let n = 0;
+  for (let back = 30; back >= 1; back--) {
+    const k = addDays(to, -back);
+    db.todoItems(k).filter((t) => !t.done && !t.moved).forEach((t) => {
+      if (!db.todoItems(to).some((x) => x.id === t.id)) db.putTodo(to, { id: t.id, text: t.text, o: nextOrder(to), from: t.from || k });
+      db.putTodo(k, { id: t.id, moved: true, movedTo: to });
+      n++;
+    });
+  }
+  return n;
+}
+async function maybeCarryOver() {
+  const key = `${realToday()}|${todayKey()}`, user = db.user;
+  if (!user || carrying || carriedFor === key) return;
+  carrying = true;
+  let ready = true;
+  // get the other device's latest ticks first; without internet, go ahead with what's here
+  try { await db.whenServerReady(navigator.onLine ? 10000 : 2500); } catch { ready = false; }
+  carrying = false;
+  if (db.user !== user) return;
+  if (ready) carriedFor = key;
+  if (carryOver()) { savedStatus(); renderAll({ fromSync: true }); }
+}
+
 /* ======================= navigation ======================= */
-$$(".tabbar button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
+$$(".tabbar button").forEach((b) => b.addEventListener("click", () => {
+  if (b.dataset.view === "history") { const d = parseKey(todayKey()); calMonth = { y: d.getFullYear(), m: d.getMonth() }; }
+  showView(b.dataset.view);
+}));
 function showView(v) {
   flushSave();
   view = v;
@@ -121,7 +171,7 @@ function showView(v) {
   renderAll();
   $(`#view-${v} h1`).focus({ preventScroll: true });
 }
-function openDay(k) { flushSave(); current = k; showView("today"); }
+function openDay(k) { setDay(k); showView("today"); }
 
 function renderAll(opts = {}) {
   if ($("#main").hidden) return;
@@ -133,16 +183,16 @@ function renderAll(opts = {}) {
 }
 
 /* ======================= TODAY ======================= */
-$("#prev-day").addEventListener("click", () => { flushSave(); current = addDays(current, -1); renderToday(); });
-$("#next-day").addEventListener("click", () => { flushSave(); if (current < todayKey()) { current = addDays(current, 1); renderToday(); } });
-$("#go-today").addEventListener("click", () => { flushSave(); current = todayKey(); renderToday(); });
+$("#prev-day").addEventListener("click", () => { setDay(addDays(current, -1)); renderToday(); });
+$("#next-day").addEventListener("click", () => { if (current < todayKey()) { setDay(addDays(current, 1)); renderToday(); } });
+$("#go-today").addEventListener("click", () => { setDay(todayKey()); renderToday(); });
 // Calendar button: jump to any past day
 const datePick = $("#date-pick");
 datePick.addEventListener("click", () => { try { datePick.showPicker(); } catch {} });
 datePick.addEventListener("change", () => {
   const v = datePick.value;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v > todayKey()) { datePick.value = current; return; }
-  flushSave(); current = v; renderToday(); window.scrollTo(0, 0);
+  setDay(v); renderToday(); window.scrollTo(0, 0);
 });
 
 // build scales + tags once
@@ -178,6 +228,32 @@ function buildChips(box, field, words) {
 }
 buildChips($("#feelings"), "feelings", FEELINGS);
 buildChips($("#tags"), "tags", TAGS);
+
+// hours slept
+$("#f-sleep").addEventListener("change", (ev) => {
+  const v = parseFloat(ev.target.value);
+  saveNow({ sleep: v > 0 && v <= 24 ? Math.round(v * 4) / 4 : null });
+  ev.target.blur();
+  renderToday();
+});
+
+// full or quick version of the page
+$$("#mode-picker button").forEach((b) => b.addEventListener("click", () => {
+  localStorage.setItem("daybook:quick", b.dataset.mode === "quick" ? "1" : "");
+  renderToday();
+}));
+
+// past entries: read first, edit or delete when you choose to
+$("#edit-day").addEventListener("click", () => { editDay = current; renderToday(); $("#f-promptAnswer").focus(); });
+$("#delete-day").addEventListener("click", () => {
+  flushSave();
+  const k = current, old = db.entries[k];
+  if (!old) return;
+  db.deleteEntry(k);
+  editDay = k;
+  savedStatus(); renderToday(); renderStreak();
+  toast("Entry deleted", () => { db.saveEntry(k, old); if (current === k) editDay = null; savedStatus(); renderToday(); renderStreak(); });
+});
 
 // text fields autosave
 let pending = {}, saveTimer = null;
@@ -233,19 +309,21 @@ function usePrompt(list) {
   saveNow({ promptText: p.text, promptCategory: p.category, promptSource: p.source });
   renderToday();
 }
+const lateNow = () => { const h = new Date().getHours(); return h >= 21 || h < 5; }; // no heavy questions right before sleep
 const lowMood = () => { const m = (db.entries[current] || {}).mood; return m === 1 || m === 2; };
-$("#swap-prompt").addEventListener("click", () => usePrompt(lowMood() ? GENTLE : ALL_DAILY));
+$("#swap-prompt").addEventListener("click", () => usePrompt(lowMood() ? GENTLE : lateNow() ? ALL_DAILY.filter((p) => !isHeavy(p)) : ALL_DAILY));
 $("#gentle-btn").addEventListener("click", () => usePrompt(GENTLE));
 
 // Small things that depend on what's written so far
 function renderExtras() {
   const e = db.entries[current] || {};
-  const category = e.promptText ? e.promptCategory : promptFor(current).category;
+  const p = e.promptText ? { text: e.promptText, category: e.promptCategory } : promptFor(current);
+  const heavy = isHeavy(p), reading = isReading();
   const answered = !!$("#f-promptAnswer").value.trim();
   const isToday = current === todayKey();
-  $("#swap-prompt").hidden = answered; // an answer always stays with its own question
-  $("#heavy-note").hidden = !HEAVY.has(category);
-  $("#gentle-btn").hidden = answered || !lowMood() || GENTLE.some((p) => p.category === category);
+  $("#swap-prompt").hidden = answered || reading; // an answer always stays with its own question
+  $("#heavy-note").hidden = !heavy || reading;
+  $("#gentle-btn").hidden = answered || reading || !(lowMood() || heavy) || GENTLE.some((g) => g.text === p.text);
   $("#closing-line").hidden = !isToday || !$("#f-goodThings").value.trim();
   const low = isToday ? [0, 1, 2, 3, 4, 5, 6].filter((n) => { const m = db.entries[addDays(current, -n)]?.mood; return m === 1 || m === 2; }).length : 0;
   $("#support-card").hidden = !isToday || !(lowMood() || low >= 4);
@@ -282,6 +360,25 @@ function renderToday({ fromSync = false } = {}) {
   $("#date-pick").value = current;
   $("#next-day").disabled = isToday;
 
+  // after midnight, before "My day ends at"
+  const late = isToday && realToday() !== today;
+  $("#late-note").hidden = !late;
+  if (late) $("#late-note").textContent = `It's past midnight, but this still counts as ${fmt(today, { weekday: "long" })} until ${dayEnd()} am. Unfinished to-dos have moved to tomorrow's list below.`;
+
+  // past entries are read-only until you choose to edit; quick version hides the writing cards
+  const reading = isReading(), quick = isToday && !!localStorage.getItem("daybook:quick");
+  $("#mode-picker").hidden = !isToday;
+  $$("#mode-picker button").forEach((b) => { const on = (b.dataset.mode === "quick") === quick; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); });
+  $("#view-today").classList.toggle("quick", quick);
+  $("#view-today").classList.toggle("reading", reading);
+  $("#feelings-label").hidden = reading && !(e.feelings || []).length;
+  $("#tags-label").hidden = reading && !(e.tags || []).length;
+  $("#past-bar").hidden = isToday || !hasContent(e);
+  $("#past-text").textContent = reading ? "You're reading an older entry." : "You're editing an older entry. It saves as you type.";
+  $("#edit-day").hidden = !reading;
+  $$("#mood-scale button, #energy-scale button, #feelings .tag, #tags .tag, #f-sleep").forEach((b) => { b.disabled = reading; });
+  if (document.activeElement !== $("#f-sleep")) $("#f-sleep").value = e.sleep ?? "";
+
   // scales & tags
   $$("#mood-scale button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.v) === e.mood)));
   $$("#energy-scale button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.v) === e.energy)));
@@ -293,12 +390,13 @@ function renderToday({ fromSync = false } = {}) {
   // prompt
   const p = e.promptText ? { text: e.promptText, category: e.promptCategory, source: e.promptSource } : promptFor(current);
   $("#prompt-text").textContent = p.text;
-  $("#prompt-source").textContent = [p.category, p.source].filter(Boolean).join(" · ");
+  $("#prompt-source").textContent = [p.category, p.source && `inspired by ${p.source}`].filter(Boolean).join(" · ");
   renderBanners();
 
   // text fields (never overwrite what you're typing right now)
   TEXT_FIELDS.forEach((f) => {
     const el = $(`#f-${f}`);
+    el.readOnly = reading;
     if (document.activeElement === el && fromSync) return;
     if (f in pending) return;
     const v = e[f] || "";
@@ -308,45 +406,68 @@ function renderToday({ fromSync = false } = {}) {
   renderExtras();
 
   // to-dos
-  const tomorrow = addDays(current, 1);
+  const plan = planKey(), isNext = plan === addDays(current, 1);
   $("#today-todos-title").textContent = isToday ? "Today's to-dos" : `To-dos for ${shortDate(current)}`;
-  $("#tomorrow-todos-title").textContent = isToday ? "To-do list for tomorrow" : `To-do list for ${shortDate(tomorrow)}`;
+  $("#tomorrow-todos-title").textContent = isToday && isNext ? "To-do list for tomorrow" : `To-do list for ${shortDate(plan)}`;
   $('.todo-add[data-target="today"] input').placeholder = isToday ? "Add a to-do for today…" : `Add a to-do for ${shortDate(current)}…`;
-  $('.todo-add[data-target="tomorrow"] input').placeholder = isToday ? "Add a to-do for tomorrow…" : `Add a to-do for ${shortDate(tomorrow)}…`;
+  $('.todo-add[data-target="tomorrow"] input').placeholder = isToday && isNext ? "Add a to-do for tomorrow…" : `Add a to-do for ${shortDate(plan)}…`;
   renderTodoList($("#today-todos"), current, isToday ? "Nothing planned for today. Add something, or plan tomorrow below." : "No to-dos for this day.");
-  renderTodoList($("#tomorrow-todos"), tomorrow, "Plan tomorrow: what are the most important things to do?");
+  renderTodoList($("#tomorrow-todos"), plan, isNext ? "Plan tomorrow: what are the most important things to do?" : "Nothing planned for this day yet.");
 
-  const prev = addDays(current, -1);
-  const leftover = db.todoItems(prev).filter((t) => !t.done && !t.moved);
-  const rb = $("#rollover-btn");
-  rb.hidden = !leftover.length || current > today;
-  rb.textContent = `↪ Bring over ${leftover.length} unfinished to-do${leftover.length === 1 ? "" : "s"} from ${diff === 0 ? "yesterday" : shortDate(prev)}`;
+  // planning further ahead
+  $("#plan-row").hidden = !isToday;
+  $("#plan-date").min = addDays(current, 1);
+  if (document.activeElement !== $("#plan-date")) $("#plan-date").value = plan;
+  const ahead = isToday ? db.todoDates().filter((k) => k > current && k !== plan && db.todoItems(k).some((t) => !t.done && !t.moved)).sort().slice(0, 8) : [];
+  $("#upcoming").hidden = !ahead.length;
+  $("#upcoming").innerHTML = ahead.length ? `<span class="muted small">Also planned:</span>` + ahead.map((k) => `<button type="button" class="tag" data-k="${k}">${esc(k === addDays(current, 1) ? "Tomorrow" : shortDate(k))} (${db.todoItems(k).filter((t) => !t.done && !t.moved).length})</button>`).join("") : "";
+  $$("#upcoming button").forEach((b) => b.addEventListener("click", () => { planDate = b.dataset.k; renderToday(); }));
 }
+
+$("#plan-date").addEventListener("change", (ev) => {
+  planDate = ev.target.value > current ? ev.target.value : null;
+  ev.target.blur();
+  renderToday();
+});
 
 function renderTodoList(ul, k, emptyText) {
   if ($(".todo-edit", ul)) return; // don't pull the text away while it's being edited
   const focusKey = ul.contains(document.activeElement) ? document.activeElement.dataset.fid : null;
   ul.dataset.empty = emptyText;
   ul.innerHTML = "";
-  db.todoItems(k).forEach((t) => {
+  db.todoItems(k).forEach((t, i) => {
     const li = document.createElement("li");
     li.className = t.done ? "done" : "";
     const cb = document.createElement("input");
     cb.type = "checkbox"; cb.checked = !!t.done; cb.setAttribute("aria-label", t.text); cb.dataset.fid = "c" + t.id;
     cb.disabled = !!t.moved;
-    cb.addEventListener("change", () => changeTodo(() => db.putTodo(k, { ...t, done: cb.checked })));
+    cb.addEventListener("change", () => changeTodo(() => db.putTodo(k, { id: t.id, done: cb.checked })));
     const text = document.createElement("button");
     text.type = "button"; text.className = "todo-text"; text.dataset.fid = "t" + t.id;
-    text.textContent = t.text + (t.moved ? "  (moved to next day)" : "");
-    if (t.moved) { text.classList.add("moved"); text.disabled = true; } else { text.title = "Tap to edit"; text.setAttribute("aria-label", `Edit: ${t.text}`); }
+    text.textContent = t.text;
+    const note = t.moved ? `moved to ${t.movedTo ? shortDate(t.movedTo) : "next day"}` : t.from && !t.done ? `from ${shortDate(t.from)}` : "";
+    if (note) { const s = document.createElement("small"); s.textContent = `↪ ${note}`; text.append(s); }
+    if (t.moved) { text.classList.add("moved"); text.disabled = true; } else { text.title = "Tap to edit"; text.setAttribute("aria-label", `Edit: ${t.text}${note ? `, ${note}` : ""}`); }
     text.addEventListener("click", () => editTodo(k, t, text));
     const del = document.createElement("button");
     del.className = "del"; del.type = "button"; del.textContent = "×"; del.setAttribute("aria-label", `Delete ${t.text}`);
     del.addEventListener("click", () => removeTodo(k, t));
-    li.append(cb, text, del);
+    li.append(cb, text);
+    if (i > 0) {
+      const up = document.createElement("button");
+      up.className = "del up"; up.type = "button"; up.textContent = "↑"; up.dataset.fid = "u" + t.id; up.setAttribute("aria-label", `Move ${t.text} up`);
+      up.addEventListener("click", () => moveUp(k, i));
+      li.append(up);
+    }
+    li.append(del);
     ul.appendChild(li);
   });
   if (focusKey) $(`[data-fid="${focusKey}"]`, ul)?.focus({ preventScroll: true });
+}
+function moveUp(k, i) {
+  const items = db.todoItems(k);
+  [items[i - 1], items[i]] = [items[i], items[i - 1]];
+  changeTodo(() => items.forEach((t, n) => { if (t.o !== n) db.putTodo(k, { id: t.id, o: n }); }));
 }
 function changeTodo(fn) { fn(); savedStatus(); renderToday(); renderStreak(); }
 function editTodo(k, t, el) {
@@ -359,7 +480,7 @@ function editTodo(k, t, el) {
     const text = input.value.trim();
     input.remove();
     const now = db.todoItems(k).find((x) => x.id === t.id) || t; // keep a tick made meanwhile on another device
-    changeTodo(() => { if (save && text && text !== now.text) db.putTodo(k, { ...now, text }); });
+    changeTodo(() => { if (save && text && text !== now.text) db.putTodo(k, { id: t.id, text }); });
   };
   input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") finish(true); if (ev.key === "Escape") finish(false); });
   input.addEventListener("blur", () => finish(true));
@@ -367,10 +488,8 @@ function editTodo(k, t, el) {
   input.focus();
 }
 function removeTodo(k, t) {
-  // if this was carried over, give the original back so the task isn't lost
-  const orig = t.from && db.todoItems(t.from).find((x) => x.id === t.fromId && x.moved);
-  changeTodo(() => { db.deleteTodo(k, t.id); if (orig) db.putTodo(t.from, { ...orig, moved: false }); });
-  toast("To-do deleted", () => changeTodo(() => { db.putTodo(k, t); if (orig) db.putTodo(t.from, orig); }));
+  changeTodo(() => db.deleteTodo(k, t.id));
+  toast("To-do deleted", () => changeTodo(() => db.putTodo(k, t)));
 }
 function toast(text, undo) {
   $("#toast-text").textContent = text;
@@ -385,19 +504,11 @@ $$(".todo-add").forEach((form) => form.addEventListener("submit", (ev) => {
   const input = $("input", form);
   const text = input.value.trim();
   if (!text) return;
-  const k = form.dataset.target === "today" ? current : addDays(current, 1);
+  const k = form.dataset.target === "today" ? current : planKey();
   changeTodo(() => db.putTodo(k, { id: uid(), text, done: false, o: nextOrder(k) }));
   input.value = "";
   input.focus();
 }));
-$("#rollover-btn").addEventListener("click", () => {
-  const prev = addDays(current, -1);
-  changeTodo(() => db.todoItems(prev).filter((t) => !t.done && !t.moved).forEach((t) => {
-    db.putTodo(prev, { ...t, moved: true });
-    db.putTodo(current, { id: uid(), text: t.text, done: false, o: nextOrder(current), from: prev, fromId: t.id });
-  }));
-});
-
 /* ======================= streak ======================= */
 function streakInfo() {
   let k = todayKey(), n = 0;
@@ -456,7 +567,7 @@ function renderHistory() {
 }
 function snippetOf(e) {
   const t = TEXT_FIELDS.map((f) => e[f]).filter(Boolean).join(" · ");
-  const rest = [e.mood && `Mood ${e.mood}`, e.energy && `Energy ${e.energy}`, ...(e.feelings || []), ...(e.tags || [])].filter(Boolean).join(" · ");
+  const rest = [e.mood && `Mood ${e.mood}`, e.energy && `Energy ${e.energy}`, e.sleep && `Slept ${e.sleep} h`, ...(e.feelings || []), ...(e.tags || [])].filter(Boolean).join(" · ");
   return esc(t.length > 140 ? t.slice(0, 140) + "…" : t || rest);
 }
 function resultHTML(k, html) {
@@ -465,8 +576,11 @@ function resultHTML(k, html) {
 }
 function bindResults(el) {
   $$(".result", el).forEach((b) => b.addEventListener("click", () => {
-    // a match in tomorrow's to-do list opens today, where that list is written
-    openDay(b.dataset.k > todayKey() ? todayKey() : b.dataset.k);
+    // a match in a future to-do list opens today, showing that day's list
+    const k = b.dataset.k, future = k > todayKey();
+    setDay(future ? todayKey() : k);
+    if (future) planDate = k;
+    showView("today");
   }));
 }
 function renderSearch() {
@@ -508,12 +622,13 @@ function renderTrends() {
     if (k < start || k > end) continue;
     db.todoItems(k).forEach((i) => { if (!i.moved) { total++; if (i.done) done++; } });
   }
-  const am = avg("mood"), ae = avg("energy");
+  const am = avg("mood"), ae = avg("energy"), as = avg("sleep");
   $("#stats").innerHTML = [
     [written.length, `entries in ${rangeDays} days`],
     [am ? am.toFixed(1) : "–", "average mood"],
     [ae ? ae.toFixed(1) : "–", "average energy"],
     [total ? Math.round((done / total) * 100) + "%" : "–", total ? `to-dos done (${done}/${total})` : "to-dos done"],
+    ...(as ? [[as.toFixed(1) + " h", "average sleep"]] : []),
   ].map(([v, k]) => `<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
 
   drawChart($("#chart-mood"), "mood", "Mood", MOOD_WORDS, start, end, am);
@@ -639,7 +754,8 @@ $("#day-end").addEventListener("change", (ev) => {
   const wasToday = current === todayKey();
   localStorage.setItem("daybook:dayEnd", ev.target.value);
   lastSeenToday = todayKey();
-  if (wasToday || current > lastSeenToday) current = lastSeenToday;
+  if (wasToday || current > lastSeenToday) setDay(lastSeenToday);
+  maybeCarryOver();
   renderAll();
 });
 
@@ -747,7 +863,7 @@ function journalAsText() {
   for (const k of days) {
     const e = db.entries[k] || {};
     out.push(`## ${k} (${fmt(k, { weekday: "long" })})`);
-    const facts = [e.mood && `Mood: ${e.mood}/5 (${MOOD_WORDS[e.mood]})`, e.energy && `Energy: ${e.energy}/5 (${ENERGY_WORDS[e.energy]})`,
+    const facts = [e.mood && `Mood: ${e.mood}/5 (${MOOD_WORDS[e.mood]})`, e.energy && `Energy: ${e.energy}/5 (${ENERGY_WORDS[e.energy]})`, e.sleep && `Slept: ${e.sleep} hours`,
       e.feelings?.length && `Feelings: ${e.feelings.join(", ")}`, e.tags?.length && `Tags: ${e.tags.join(", ")}`].filter(Boolean);
     if (facts.length) out.push(facts.join("  \n"));
     const add = (title, v) => { if ((v || "").trim()) out.push(`**${title}**\n\n${v.trim()}`); };
@@ -757,8 +873,9 @@ function journalAsText() {
     add("Goal for tomorrow", e.goal);
     add("When and where", e.goalPlan);
     add("Three good things", e.goodThings);
+    add("One kind thing I told myself", e.kindWords);
     const todos = db.todoItems(k);
-    if (todos.length) out.push("**To-dos for this day**\n\n" + todos.map((t) => `- [${t.done ? "x" : " "}] ${t.text}${t.moved ? " (moved to next day)" : ""}`).join("\n"));
+    if (todos.length) out.push("**To-dos for this day**\n\n" + todos.map((t) => `- [${t.done ? "x" : " "}] ${t.text}${t.moved ? ` (moved to ${t.movedTo || "next day"})` : ""}`).join("\n"));
   }
   return out.join("\n\n") + "\n";
 }

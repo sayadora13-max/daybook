@@ -40,7 +40,7 @@ function listOf(doc) {
   return list;
 }
 function sortedItems(doc) {
-  return Object.entries(listOf(doc)).filter(([, v]) => v && typeof v === "object")
+  return Object.entries(listOf(doc)).filter(([, v]) => v && typeof v === "object" && v.text)
     .map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.o ?? 0) - (b.o ?? 0));
 }
 const clean = (item) => { const { id, ...rest } = item; return rest; };
@@ -194,11 +194,20 @@ export const db = {
     fsMod.setDoc(fsMod.doc(fs, "users", state.user.uid, "entries", date), upd, { merge: true }).catch(writeError);
   },
 
-  /* data: to-dos — one item at a time, merged by id */
+  deleteEntry(date) {
+    delete state.entries[date];
+    if (state.mode === "local") { writeLocal(); return; }
+    const { fs, fsMod } = state.fb;
+    fsMod.deleteDoc(fsMod.doc(fs, "users", state.user.uid, "entries", date)).catch(writeError);
+  },
+
+  /* data: to-dos — one item at a time, merged by id. Pass only the fields that
+     changed (plus id), so a tick made on another device is never undone. */
   putTodo(date, item) {
     const doc = state.todos[date];
     const legacy = doc && Array.isArray(doc.items);
-    const list = { ...listOf(doc), [item.id]: clean(item) };
+    const list = listOf(doc);
+    list[item.id] = { ...(list[item.id] || {}), ...clean(item) };
     state.todos[date] = { date, list, updatedAt: Date.now() };
     if (state.mode === "local") { writeLocal(); return; }
     const { fs, fsMod } = state.fb;

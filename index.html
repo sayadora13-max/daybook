@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Daybook</title>
-  <meta name="description" content="A private, research-based daily journal.">
+  <meta name="description" content="A private daily journal with questions inspired by psychology research.">
   <meta name="theme-color" content="#2f6f68">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
@@ -94,6 +94,15 @@
             <button class="icon-btn" id="next-day" aria-label="Next day">›</button>
           </div>
 
+          <p id="late-note" class="muted small center" hidden></p>
+          <div class="center"><div class="segmented" id="mode-picker" role="group" aria-label="How much to fill in">
+            <button data-mode="full">Full</button>
+            <button data-mode="quick">Quick check-in</button>
+          </div></div>
+          <div class="card banner" id="past-bar" hidden>
+            <p id="past-text"></p>
+            <div class="btn-row"><button class="btn small primary" id="edit-day">Edit this entry</button><button class="btn small" id="delete-day">Delete this entry</button></div>
+          </div>
           <div id="banners"></div>
 
           <!-- To-dos for this day (written the evening before) -->
@@ -104,7 +113,6 @@
               <input type="text" placeholder="Add a to-do for today…" aria-label="Add a to-do for today" maxlength="200">
               <button class="btn small" type="submit">Add</button>
             </form>
-            <button class="btn link small" id="rollover-btn" hidden></button>
           </article>
 
           <!-- 1. Check-in -->
@@ -118,6 +126,7 @@
               <span class="scale-label">Energy</span>
               <div class="scale" id="energy-scale" role="group" aria-label="Energy from 1 to 5, tap again to clear"></div>
             </div>
+            <label class="inline-label sleep-row">Hours slept last night <input type="number" id="f-sleep" min="0" max="24" step="0.25" inputmode="decimal" placeholder="–"></label>
             <p class="sub-label" id="feelings-label">Feelings <span class="muted">(optional, pick any)</span></p>
             <div class="tags" id="feelings" role="group" aria-labelledby="feelings-label"></div>
             <p class="sub-label" id="tags-label">What affected today?</p>
@@ -131,7 +140,7 @@
           </article>
 
           <!-- 2. Research question -->
-          <article class="card question-card">
+          <article class="card question-card full-only writing-card">
             <h2><span class="step">2</span> Today's question</h2>
             <p class="prompt" id="prompt-text"></p>
             <div class="prompt-meta">
@@ -139,12 +148,12 @@
               <button class="btn link small" id="swap-prompt">↻ Different question</button>
             </div>
             <p class="gentle-note small" id="heavy-note" hidden>This one can stir up feelings. It's optional: write as much or as little as you like, and stop whenever it feels like too much.</p>
-            <button class="btn small" id="gentle-btn" hidden>Today feels heavy: give me a gentler question</button>
+            <button class="btn small" id="gentle-btn" hidden>Give me a gentler question</button>
             <textarea id="f-promptAnswer" rows="5" placeholder="Write freely…" aria-labelledby="prompt-text"></textarea>
           </article>
 
           <!-- 3. Worries -->
-          <article class="card">
+          <article class="card full-only writing-card">
             <h2 id="h-worries"><span class="step">3</span> Anything on your mind? <span class="muted small optional">optional</span></h2>
             <textarea id="f-worries" rows="3" placeholder="A worry, a stress, something unfinished…" aria-labelledby="h-worries"></textarea>
             <label class="sub-label" for="f-control">Which part is in my control? What's one small step? (The rest can wait until tomorrow.)</label>
@@ -152,7 +161,7 @@
           </article>
 
           <!-- 4. Goal for tomorrow -->
-          <article class="card">
+          <article class="card full-only writing-card">
             <h2 id="h-goal"><span class="step">4</span> Goal for tomorrow</h2>
             <textarea id="f-goal" rows="2" placeholder="Tomorrow I want to…" aria-labelledby="h-goal"></textarea>
             <label class="sub-label" for="f-goalPlan">When and where will I do it?</label>
@@ -164,16 +173,20 @@
             <h2><span class="step">5</span> <span id="tomorrow-todos-title">To-do list for tomorrow</span></h2>
             <ul class="todo-list" id="tomorrow-todos"></ul>
             <form class="todo-add" data-target="tomorrow">
-              <input type="text" placeholder="Add a to-do for tomorrow…" aria-label="Add a to-do for tomorrow" maxlength="200">
+              <input type="text" placeholder="Add a to-do for tomorrow…" aria-label="Add a to-do" maxlength="200">
               <button class="btn small" type="submit">Add</button>
             </form>
+            <label class="inline-label plan-row" id="plan-row">Plan another day <input type="date" id="plan-date"></label>
+            <div class="tags" id="upcoming" hidden></div>
           </article>
 
           <!-- 6. Before bed -->
-          <article class="card">
+          <article class="card writing-card">
             <h2 id="h-good"><span class="step">6</span> Before bed: three good things</h2>
             <p class="muted small hint">Small is fine: a good meal, a kind message, something you finished. Add why it went well if you like.</p>
             <textarea id="f-goodThings" rows="3" placeholder="1. &#10;2. &#10;3. " aria-labelledby="h-good"></textarea>
+            <label class="sub-label" for="f-kindWords">One kind thing I'll say to myself <span class="muted">(optional)</span></label>
+            <input type="text" id="f-kindWords" placeholder="e.g. I did what I could today">
             <p class="closing" id="closing-line" hidden>That's today. Rest well. 🌙</p>
           </article>
 

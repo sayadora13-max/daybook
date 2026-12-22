@@ -2,7 +2,7 @@
    App files: try the network first (so updates show up). If it fails or takes
    over 3 seconds (weak signal), use the saved copy.
    Firebase library files from Google's CDN: use the saved copy (they never change). */
-const CACHE = "daybook-v3";
+const CACHE = "daybook-v4";
 const APP_FILES = [
   "./", "index.html", "styles.css", "app.js", "db.js", "prompts.js", "firebase-config.js",
   "manifest.webmanifest", "SETUP-GUIDE.html",
