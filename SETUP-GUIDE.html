@@ -102,23 +102,31 @@
 <h2 id="s4">4 · How to use it each day <span class="time">5–10 min</span></h2>
 <p>Best done in the <b>evening</b>:</p>
 <ol>
-  <li>Tick off <b>today's to-dos</b> (the list you wrote last night). Tap <b>↪ Bring over</b> to carry unfinished ones forward.</li>
-  <li><b>Check-in:</b> mood and energy (1–5), plus tags for what affected your day.</li>
-  <li>Answer <b>today's question</b>. Tap <b>↻ Different question</b> if it doesn't fit today. On Sundays it's a weekly-review question.</li>
-  <li><b>Worries:</b> write them down, then find the one part you can control.</li>
+  <li>Tick off <b>today's to-dos</b> (the list you wrote last night). Tap <b>↪ Bring over</b> to carry unfinished ones forward. Tap a to-do's text to edit it; if you delete one by mistake, tap <b>Undo</b>.</li>
+  <li><b>Check-in:</b> mood and energy (1–5), plus how you felt and what affected your day (both optional).</li>
+  <li>Answer <b>today's question</b>. Tap <b>↻ Different question</b> if it doesn't fit today (before you've written an answer). On low-mood days there's a button for a gentler question. On Sundays it's a weekly-review question.</li>
+  <li><b>Anything on your mind?</b> Write it down, then find the one part you can control.</li>
   <li><b>Goal for tomorrow</b>, plus exactly <i>when and where</i> you'll do it.</li>
   <li><b>To-do list for tomorrow</b>. Tomorrow it shows at the top as "Today's to-dos".</li>
+  <li><b>Before bed:</b> three good things from today. Small ones count.</li>
 </ol>
-<p>Everything saves by itself. Use the ‹ › arrows at the top to fill in a day you missed. <b>History</b> shows a mood calendar and search; <b>Trends</b> shows your mood and energy over time and which habits go with better days.</p>
+<p>Everything saves by itself. Use the ‹ › arrows or the calendar button at the top to go back to an older day. <b>History</b> shows a mood calendar and search; <b>Trends</b> shows your mood and energy over time and which habits go with better days.</p>
+<h3>Worth setting up once (in ⚙ Settings)</h3>
+<ul>
+  <li><b>Daily reminder:</b> pick a time, tap <b class="btn">Add to Google Calendar</b>, check that the event repeats daily and has a notification, then save it. Do this on one device only.</li>
+  <li><b>My day ends at:</b> set to 3 am, so writing at 00:30 still counts as the evening before. If you change it, change it on both devices.</li>
+  <li><b>App lock:</b> an optional PIN for this device. If you forget it, tap <b>Forgot PIN?</b> to sign out, then sign in with your email and password.</li>
+</ul>
 
 <!-- ===================================================== -->
 <h2 id="s5">5 · Back up once a month <span class="time">2 min</span></h2>
 <ol>
   <li>Settings → <b class="btn">Download backup</b>. A file like <code>daybook-backup-2027-01-31.json</code> is saved.</li>
   <li>Put it in your Google Drive (or email it to yourself).</li>
-  <li>To restore: Settings → <b class="btn">Restore from backup</b> → choose the file. Restoring never deletes anything.</li>
+  <li>To restore: Settings → <b class="btn">Restore from backup</b> → choose the file. Restoring never deletes anything, and it needs internet.</li>
 </ol>
-<div class="tip">Add a monthly reminder in your calendar: "Daybook backup".</div>
+<p><b class="btn">Download as readable text</b> saves a copy you can read in any notes app, even without Daybook. It can't be restored, so keep the normal backup too.</p>
+<div class="tip">Daybook reminds you on the Today screen when your last backup is more than 30 days old.</div>
 
 <!-- ===================================================== -->
 <h2 id="s6">6 · Add your own questions (optional)</h2>
@@ -159,6 +167,8 @@
   <li>Make sure the device that wrote the entry has been online since.</li>
   <li>Fully close the app (swipe it away) and reopen it.</li>
 </ul>
+<h3>It says "Saved here · syncing…" or "will sync"</h3>
+<p>Your writing is safe on this device but hasn't reached the cloud yet. Connect to the internet and leave the app open for a moment until it says "Synced ✓".</p>
 <h3>The app is blank or stuck on "Opening your journal…" after I edited a question</h3>
 <p>There's probably a missing quote or comma in <code>prompts.js</code>. On GitHub, open <code>prompts.js</code> → <b class="btn">History</b>, open the version before your change, and copy its text back (✏️ edit → paste → Commit). To find the exact line, press <b>F12</b> on your laptop in Chrome and look at the red message in the <b>Console</b> tab.</p>
 <h3>I changed something on GitHub but the app looks the same</h3>

@@ -48,12 +48,29 @@
       </div>
     </section>
 
+    <!-- App lock (optional PIN) -->
+    <section id="screen-lock" class="screen center-screen" hidden>
+      <div class="auth-card card">
+        <div class="logo-mark" aria-hidden="true">D</div>
+        <h1>Daybook is locked</h1>
+        <form id="lock-form">
+          <label>PIN
+            <input type="password" id="lock-pin" inputmode="numeric" autocomplete="off" required>
+          </label>
+          <p id="lock-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="btn primary wide">Unlock</button>
+          <button type="button" class="btn link" id="lock-forgot">Forgot PIN?</button>
+          <p id="lock-forgot-text" class="muted small" hidden></p>
+        </form>
+      </div>
+    </section>
+
     <!-- Main app -->
     <div id="main" hidden>
       <header class="topbar">
         <div class="brand"><span class="logo-mark small" aria-hidden="true">D</span> Daybook</div>
         <div class="topbar-right">
-          <span id="save-status" class="save-status" aria-live="polite"></span>
+          <span id="save-status" class="save-status"></span>
           <span id="streak-chip" class="chip" title="Days in a row with an entry"></span>
         </div>
       </header>
@@ -64,7 +81,7 @@
           <div class="date-nav">
             <button class="icon-btn" id="prev-day" aria-label="Previous day">‹</button>
             <div class="date-title">
-              <h1 id="date-label">Today</h1>
+              <h1 id="date-label" tabindex="-1">Today</h1>
               <div class="date-sub-row">
                 <p id="date-sub" class="muted small"></p>
                 <label class="cal-btn" title="Pick a day from the calendar">
@@ -76,6 +93,8 @@
             </div>
             <button class="icon-btn" id="next-day" aria-label="Next day">›</button>
           </div>
+
+          <div id="banners"></div>
 
           <!-- To-dos for this day (written the evening before) -->
           <article class="card" id="card-today-todos">
@@ -93,13 +112,22 @@
             <h2><span class="step">1</span> Check-in</h2>
             <div class="scale-row">
               <span class="scale-label">Mood</span>
-              <div class="scale" id="mood-scale" role="radiogroup" aria-label="Mood from 1 to 5"></div>
+              <div class="scale" id="mood-scale" role="group" aria-label="Mood from 1 to 5, tap again to clear"></div>
             </div>
             <div class="scale-row">
               <span class="scale-label">Energy</span>
-              <div class="scale" id="energy-scale" role="radiogroup" aria-label="Energy from 1 to 5"></div>
+              <div class="scale" id="energy-scale" role="group" aria-label="Energy from 1 to 5, tap again to clear"></div>
             </div>
-            <div class="tags" id="tags" aria-label="What affected today?"></div>
+            <p class="sub-label" id="feelings-label">Feelings <span class="muted">(optional, pick any)</span></p>
+            <div class="tags" id="feelings" role="group" aria-labelledby="feelings-label"></div>
+            <p class="sub-label" id="tags-label">What affected today?</p>
+            <div class="tags" id="tags" role="group" aria-labelledby="tags-label"></div>
+          </article>
+
+          <!-- Shown on low-mood days -->
+          <article class="card support-card" id="support-card" hidden>
+            <p id="support-text"></p>
+            <p class="small">If you feel unsafe or are thinking about harming yourself, please contact local emergency services, or find a free helpline in your country at <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a>.</p>
           </article>
 
           <!-- 2. Research question -->
@@ -110,21 +138,23 @@
               <span id="prompt-source" class="source-tag"></span>
               <button class="btn link small" id="swap-prompt">↻ Different question</button>
             </div>
-            <textarea id="f-promptAnswer" rows="5" placeholder="Write freely…"></textarea>
+            <p class="gentle-note small" id="heavy-note" hidden>This one can stir up feelings. It's optional: write as much or as little as you like, and stop whenever it feels like too much.</p>
+            <button class="btn small" id="gentle-btn" hidden>Today feels heavy: give me a gentler question</button>
+            <textarea id="f-promptAnswer" rows="5" placeholder="Write freely…" aria-labelledby="prompt-text"></textarea>
           </article>
 
           <!-- 3. Worries -->
           <article class="card">
-            <h2><span class="step">3</span> Worries today</h2>
-            <textarea id="f-worries" rows="3" placeholder="What's worrying you today?"></textarea>
-            <label class="sub-label" for="f-control">Which part is in my control? What's one small step?</label>
+            <h2 id="h-worries"><span class="step">3</span> Anything on your mind? <span class="muted small optional">optional</span></h2>
+            <textarea id="f-worries" rows="3" placeholder="A worry, a stress, something unfinished…" aria-labelledby="h-worries"></textarea>
+            <label class="sub-label" for="f-control">Which part is in my control? What's one small step? (The rest can wait until tomorrow.)</label>
             <textarea id="f-control" rows="2" placeholder="One small step I can take…"></textarea>
           </article>
 
           <!-- 4. Goal for tomorrow -->
           <article class="card">
-            <h2><span class="step">4</span> Goal for tomorrow</h2>
-            <textarea id="f-goal" rows="2" placeholder="Tomorrow I want to…"></textarea>
+            <h2 id="h-goal"><span class="step">4</span> Goal for tomorrow</h2>
+            <textarea id="f-goal" rows="2" placeholder="Tomorrow I want to…" aria-labelledby="h-goal"></textarea>
             <label class="sub-label" for="f-goalPlan">When and where will I do it?</label>
             <input type="text" id="f-goalPlan" placeholder="e.g. At 9am, at my desk, before checking my phone">
           </article>
@@ -139,12 +169,20 @@
             </form>
           </article>
 
+          <!-- 6. Before bed -->
+          <article class="card">
+            <h2 id="h-good"><span class="step">6</span> Before bed: three good things</h2>
+            <p class="muted small hint">Small is fine: a good meal, a kind message, something you finished. Add why it went well if you like.</p>
+            <textarea id="f-goodThings" rows="3" placeholder="1. &#10;2. &#10;3. " aria-labelledby="h-good"></textarea>
+            <p class="closing" id="closing-line" hidden>That's today. Rest well. 🌙</p>
+          </article>
+
           <p class="muted center small-print">Everything saves automatically as you type.</p>
         </section>
 
         <!-- HISTORY -->
         <section id="view-history" class="view" hidden>
-          <h1>History</h1>
+          <h1 tabindex="-1">History</h1>
           <input type="search" id="search" placeholder="Search your entries…" aria-label="Search entries">
           <div id="search-results" class="search-results" hidden></div>
           <div id="calendar-wrap">
@@ -168,11 +206,11 @@
 
         <!-- TRENDS -->
         <section id="view-trends" class="view" hidden>
-          <h1>Trends</h1>
-          <div class="segmented" id="range-picker" role="tablist" aria-label="Time range">
-            <button data-days="30" class="active" role="tab">30 days</button>
-            <button data-days="90" role="tab">90 days</button>
-            <button data-days="365" role="tab">1 year</button>
+          <h1 tabindex="-1">Trends</h1>
+          <div class="segmented" id="range-picker" role="group" aria-label="Time range">
+            <button data-days="30" class="active" aria-pressed="true">30 days</button>
+            <button data-days="90" aria-pressed="false">90 days</button>
+            <button data-days="365" aria-pressed="false">1 year</button>
           </div>
           <div class="stats" id="stats"></div>
           <article class="card chart-card">
@@ -185,14 +223,14 @@
           </article>
           <article class="card">
             <h2>What goes with better days</h2>
-            <p class="muted small">Average mood on days you tagged each item (in this time range).</p>
+            <p class="muted small">Average mood on days you picked each tag or feeling (at least 3 days, in this time range). These are patterns, not causes.</p>
             <div id="tag-insights"></div>
           </article>
         </section>
 
         <!-- SETTINGS -->
         <section id="view-settings" class="view" hidden>
-          <h1>Settings</h1>
+          <h1 tabindex="-1">Settings</h1>
           <article class="card">
             <h2>Sync</h2>
             <p id="sync-status"></p>
@@ -200,16 +238,56 @@
               <p class="muted small" id="leftover-text"></p>
               <button class="btn" id="leftover-upload">Copy them into my synced journal</button>
             </div>
-            <button class="btn" id="sign-out" hidden>Sign out</button>
+            <p id="sync-detail" class="muted small"></p>
+            <button class="btn" id="sign-out" hidden>Sign out of this device</button>
+            <p class="muted small" id="sign-out-note" hidden>Signing out also removes the journal's offline copy from this device. Your journal stays safe in the cloud.</p>
+          </article>
+          <article class="card">
+            <h2>Your day</h2>
+            <label class="inline-label">My day ends at
+              <select id="day-end">
+                <option value="0">Midnight</option>
+                <option value="1">1 am</option>
+                <option value="2">2 am</option>
+                <option value="3">3 am</option>
+                <option value="4">4 am</option>
+                <option value="5">5 am</option>
+              </select>
+            </label>
+            <p class="muted small">If you write after midnight, it still counts as the evening before until this time. Use the same setting on your phone and laptop.</p>
+          </article>
+          <article class="card">
+            <h2>Daily reminder</h2>
+            <p class="muted small">Daybook can't send notifications by itself, so this adds a repeating event to your phone's calendar, which reminds you instead.</p>
+            <label class="inline-label">Remind me at <input type="time" id="remind-time" value="21:30"></label>
+            <div class="btn-row">
+              <a class="btn primary" id="remind-google" target="_blank" rel="noopener">Add to Google Calendar</a>
+              <button class="btn" id="remind-ics">Download for other calendars</button>
+            </div>
+          </article>
+          <article class="card">
+            <h2>App lock</h2>
+            <p class="muted small" id="pin-status"></p>
+            <div id="pin-setup" class="pin-setup">
+              <input type="password" id="pin-new" inputmode="numeric" autocomplete="new-password" placeholder="New PIN (4+ digits)" aria-label="New PIN" maxlength="12">
+              <input type="password" id="pin-new2" inputmode="numeric" autocomplete="new-password" placeholder="Type it again" aria-label="Repeat new PIN" maxlength="12">
+              <button class="btn" id="pin-save">Set PIN</button>
+            </div>
+            <div class="btn-row"><button class="btn" id="pin-remove" hidden>Remove PIN</button><button class="btn" id="pin-lock-now" hidden>Lock now</button></div>
+            <p id="pin-msg" class="muted small" role="status"></p>
+            <p class="muted small">The lock asks for the PIN when you open the app or come back after a minute away. It stops someone casually reading your journal on this device; it isn't encryption.</p>
           </article>
           <article class="card">
             <h2>Backup</h2>
             <p class="muted small">Download all your entries as one file. Do this about once a month and keep the file in Google Drive or email it to yourself.</p>
+            <p class="small" id="last-backup"></p>
             <div class="btn-row">
               <button class="btn primary" id="export-btn">Download backup</button>
-              <label class="btn" for="import-file">Restore from backup</label>
+              <button class="btn" id="export-md">Download as readable text</button>
+              <button class="btn" id="import-btn">Restore from backup</button>
               <input type="file" id="import-file" accept="application/json,.json" hidden>
             </div>
+            <p class="muted small">The backup file can be restored into Daybook. The readable text version opens in any notes app, so your journal stays readable even without Daybook.</p>
             <p id="backup-msg" class="muted small" aria-live="polite"></p>
           </article>
           <article class="card">
@@ -230,7 +308,7 @@
       </main>
 
       <nav class="tabbar" aria-label="Main">
-        <button data-view="today" class="active"><span aria-hidden="true">✎</span>Today</button>
+        <button data-view="today" class="active" aria-current="page"><span aria-hidden="true">✎</span>Today</button>
         <button data-view="history"><span aria-hidden="true">▦</span>History</button>
         <button data-view="trends"><span aria-hidden="true">∿</span>Trends</button>
         <button data-view="settings"><span aria-hidden="true">⚙</span>Settings</button>
@@ -239,6 +317,7 @@
   </div>
 
   <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <div id="toast" class="toast" role="status" hidden><span id="toast-text"></span><button class="btn link small" id="toast-undo">Undo</button></div>
 
   <script src="firebase-config.js"></script>
   <script src="prompts.js"></script>

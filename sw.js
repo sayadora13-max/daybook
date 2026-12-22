@@ -1,7 +1,8 @@
 /* Daybook service worker: lets the app open without internet.
-   App files: try the network first (so updates show up), fall back to the saved copy.
+   App files: try the network first (so updates show up). If it fails or takes
+   over 3 seconds (weak signal), use the saved copy.
    Firebase library files from Google's CDN: use the saved copy (they never change). */
-const CACHE = "daybook-v2";
+const CACHE = "daybook-v3";
 const APP_FILES = [
   "./", "index.html", "styles.css", "app.js", "db.js", "prompts.js", "firebase-config.js",
   "manifest.webmanifest", "SETUP-GUIDE.html",
@@ -23,11 +24,17 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
 
   if (url.origin === location.origin) {
+    const saved = () => caches.match(req, { ignoreSearch: true });
+    const net = fetch(req);
+    // keep the saved copy fresh, even when the slow answer arrives after we used the old one
+    e.waitUntil(net.then((res) => {
+      if (!res.ok) return;
+      const copy = res.clone();
+      return caches.open(CACHE).then((c) => c.put(req, copy));
+    }).catch(() => {}));
+    const slow = new Promise((r) => setTimeout(r, 3000)).then(saved).then((hit) => hit || net);
     e.respondWith(
-      fetch(req).then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
-        return res;
-      }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match("index.html")))
+      Promise.race([net, slow]).catch(() => saved().then((r) => r || (req.mode === "navigate" ? caches.match("index.html") : Response.error())))
     );
     return;
   }

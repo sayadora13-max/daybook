@@ -7,20 +7,27 @@ const pad = (n) => String(n).padStart(2, "0");
 const toKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parseKey = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
 const addDays = (k, n) => { const d = parseKey(k); d.setDate(d.getDate() + n); return toKey(d); };
-const todayKey = () => toKey(new Date());
+// "My day ends at" (Settings): writing at 00:30 still belongs to the evening before.
+const dayEnd = () => { const v = localStorage.getItem("daybook:dayEnd"); return v === null ? 3 : Number(v); };
+const todayKey = () => toKey(new Date(Date.now() - dayEnd() * 3600000));
 const dayNumber = (k) => { const [y, m, d] = k.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 86400000); };
 const fmt = (k, opts) => parseKey(k).toLocaleDateString(undefined, opts);
 const shortDate = (k) => fmt(k, { weekday: "short", day: "numeric", month: "short" });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-const TEXT_FIELDS = ["promptAnswer", "worries", "control", "goal", "goalPlan"];
+const TEXT_FIELDS = ["promptAnswer", "worries", "control", "goal", "goalPlan", "goodThings"];
 const TAGS = ["Slept well", "Poor sleep", "Exercise", "Outdoors", "Social", "Alone time", "Family",
-  "Studied", "Productive", "Creative", "Stressed", "Anxious", "Sick", "Lots of screen time"];
+  "Studied", "Productive", "Creative", "Sick", "Late caffeine", "Alcohol", "Meditated", "Therapy", "Lots of screen time"];
+const FEELINGS = ["Calm", "Content", "Grateful", "Hopeful", "Proud", "Excited",
+  "Sad", "Lonely", "Anxious", "Stressed", "Overwhelmed", "Irritable", "Ashamed", "Numb"];
 const MOOD_WORDS = ["", "Very low", "Low", "Okay", "Good", "Great"];
-const ENERGY_WORDS = ["", "Drained", "Low", "Steady", "Good", "Buzzing"];
+const ENERGY_WORDS = ["", "Drained", "Low", "Steady", "Good", "High"];
 
-const hasContent = (e) => !!e && (e.mood || e.energy || TEXT_FIELDS.some((f) => (e[f] || "").trim()));
+const hasContent = (e) => !!e && !!(e.mood || e.energy || e.tags?.length || e.feelings?.length || TEXT_FIELDS.some((f) => (e[f] || "").trim()));
+// A day counts for the streak and calendar if you wrote something or finished a to-do.
+const isActive = (k) => hasContent(db.entries[k]) || db.todoItems(k).some((t) => t.done);
+const daysAgo = (k) => dayNumber(todayKey()) - dayNumber(k);
 
 /* ======================= prompts ======================= */
 // Small seeded random generator so every device picks the same question for the same day.
@@ -43,6 +50,8 @@ function promptFor(k) {
   if (parseKey(k).getDay() === 0) return WEEKLY_ORDER[Math.floor(n / 7) % WEEKLY_ORDER.length];
   return DAILY_ORDER[n % DAILY_ORDER.length];
 }
+const HEAVY = new Set(["Expressive writing"]);
+const GENTLE = ALL_DAILY.filter((p) => ["Self-compassion", "Savoring"].includes(p.category));
 window.__daybook = { promptFor, ALL_DAILY, ALL_WEEKLY }; // used by the self-check script
 
 /* ======================= state ======================= */
@@ -52,46 +61,65 @@ let calMonth = (() => { const d = new Date(); return { y: d.getFullYear(), m: d.
 let rangeDays = 30;
 
 /* ======================= startup ======================= */
+let locked = !!localStorage.getItem("daybook:pin");
 db.onAuth((user) => {
   $("#screen-loading").hidden = true;
-  if (!user) { $("#screen-auth").hidden = false; $("#main").hidden = true; return; }
-  $("#screen-auth").hidden = true;
-  $("#main").hidden = false;
   current = todayKey();
-  renderAll();
+  showScreens(user);
 });
+function showScreens(user = db.user) {
+  $("#screen-auth").hidden = !!user;
+  $("#screen-lock").hidden = !(user && locked);
+  $("#main").hidden = !user || locked;
+  if (user && locked) { $("#toast").hidden = true; $("#tooltip").hidden = true; $("#lock-pin").focus(); }
+  if (user && !locked) renderAll();
+}
 db.onChange(() => renderAll({ fromSync: true }));
+db.onSync(() => { if (statusActive) savedStatus(); if (view === "settings" && !$("#main").hidden) renderSettings(); });
 db.onError((err) => {
   let bar = $("#sync-error");
-  if (!bar) { bar = document.createElement("div"); bar.id = "sync-error"; bar.className = "card error"; $("main").prepend(bar); }
+  if (!err) { bar?.remove(); return; }
+  if (!bar) { bar = document.createElement("div"); bar.id = "sync-error"; bar.className = "card error"; bar.setAttribute("role", "alert"); $("main").prepend(bar); }
   bar.textContent = err.code === "permission-denied"
     ? "Sync is blocked by your Firestore security rules. See Troubleshooting in the guide (Settings → Help)."
     : "Sync problem: " + err.message;
 });
 
-
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   navigator.serviceWorker.register("sw.js").catch((e) => console.warn("SW", e));
 }
 
-// If the app stays open past midnight, move "today" forward when it becomes visible again.
-let lastSeenToday = todayKey();
+// Save when the app goes to the background; when the day changes, move "today" forward.
+let lastSeenToday = todayKey(), hiddenAt = 0;
+function checkNewDay() {
+  if (todayKey() === lastSeenToday) return;
+  flushSave(); // anything still unsaved belongs to the old day
+  if (current === lastSeenToday) current = todayKey();
+  lastSeenToday = todayKey();
+  renderAll();
+}
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && todayKey() !== lastSeenToday) {
-    if (current === lastSeenToday) current = todayKey();
-    lastSeenToday = todayKey();
-    renderAll();
-  }
+  if (document.visibilityState === "hidden") { flushSave(); hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 60000 && localStorage.getItem("daybook:pin")) lockNow();
+  checkNewDay();
 });
+setInterval(() => { // don't switch days in the middle of a sentence
+  if (!/^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName || "")) checkNewDay();
+}, 30000);
 
 /* ======================= navigation ======================= */
 $$(".tabbar button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
 function showView(v) {
+  flushSave();
   view = v;
-  $$(".tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
+  $$(".tabbar button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.view === v);
+    b.dataset.view === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+  });
   $$(".view").forEach((s) => (s.hidden = s.id !== `view-${v}`));
   window.scrollTo(0, 0);
   renderAll();
+  $(`#view-${v} h1`).focus({ preventScroll: true });
 }
 function openDay(k) { flushSave(); current = k; showView("today"); }
 
@@ -121,7 +149,7 @@ datePick.addEventListener("change", () => {
 function buildScale(el, field, words) {
   for (let i = 1; i <= 5; i++) {
     const b = document.createElement("button");
-    b.type = "button"; b.setAttribute("role", "radio"); b.dataset.v = i;
+    b.type = "button"; b.dataset.v = i;
     b.innerHTML = `${i}<small>${words[i]}</small>`;
     b.setAttribute("aria-label", `${i}: ${words[i]}`);
     b.addEventListener("click", () => {
@@ -135,17 +163,21 @@ function buildScale(el, field, words) {
 }
 buildScale($("#mood-scale"), "mood", MOOD_WORDS);
 buildScale($("#energy-scale"), "energy", ENERGY_WORDS);
-TAGS.forEach((t) => {
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "tag"; b.textContent = t; b.dataset.tag = t;
-  b.addEventListener("click", () => {
-    const tags = new Set((db.entries[current] || {}).tags || []);
-    tags.has(t) ? tags.delete(t) : tags.add(t);
-    saveNow({ tags: [...tags] });
-    renderToday();
+function buildChips(box, field, words) {
+  words.forEach((t) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "tag"; b.textContent = t; b.dataset.tag = t;
+    b.addEventListener("click", () => {
+      const set = new Set((db.entries[current] || {})[field] || []);
+      set.has(t) ? set.delete(t) : set.add(t);
+      saveNow({ [field]: [...set] });
+      renderToday();
+    });
+    box.appendChild(b);
   });
-  $("#tags").appendChild(b);
-});
+}
+buildChips($("#feelings"), "feelings", FEELINGS);
+buildChips($("#tags"), "tags", TAGS);
 
 // text fields autosave
 let pending = {}, saveTimer = null;
@@ -157,6 +189,7 @@ TEXT_FIELDS.forEach((f) => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flushSave, 700);
     if (el.tagName === "TEXTAREA") autoGrow(el);
+    renderExtras();
   });
   el.addEventListener("blur", flushSave);
 });
@@ -178,21 +211,60 @@ function flushSave() {
 function saveNow(data) { flushSave(); db.saveEntry(current, withPrompt(data)); savedStatus(); }
 window.addEventListener("pagehide", flushSave);
 
+let statusActive = false;
 function setStatus(t) { $("#save-status").textContent = t; }
 function savedStatus() {
-  setStatus(db.mode === "cloud" && !navigator.onLine ? "Saved offline · will sync" : "Saved ✓");
+  statusActive = true;
   clearTimeout(savedStatus.t);
-  savedStatus.t = setTimeout(() => setStatus(""), 2500);
+  if (db.mode === "cloud" && (db.sync.pending || !navigator.onLine)) { // stays until it really reached the cloud
+    setStatus(navigator.onLine ? "Saved here · syncing…" : "Saved here · will sync");
+    return;
+  }
+  setStatus(db.mode === "cloud" ? "Synced ✓" : "Saved ✓");
+  savedStatus.t = setTimeout(() => { statusActive = false; setStatus(""); }, 2500);
 }
+window.addEventListener("online", () => { if (statusActive) savedStatus(); });
 function autoGrow(el) { el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight + 2, 600) + "px"; }
 
-$("#swap-prompt").addEventListener("click", () => {
+function usePrompt(list) {
   const cur = (db.entries[current] || {}).promptText || promptFor(current).text;
   let p;
-  do { p = ALL_DAILY[Math.floor(Math.random() * ALL_DAILY.length)]; } while (p.text === cur);
+  do { p = list[Math.floor(Math.random() * list.length)]; } while (p.text === cur);
   saveNow({ promptText: p.text, promptCategory: p.category, promptSource: p.source });
   renderToday();
-});
+}
+const lowMood = () => { const m = (db.entries[current] || {}).mood; return m === 1 || m === 2; };
+$("#swap-prompt").addEventListener("click", () => usePrompt(lowMood() ? GENTLE : ALL_DAILY));
+$("#gentle-btn").addEventListener("click", () => usePrompt(GENTLE));
+
+// Small things that depend on what's written so far
+function renderExtras() {
+  const e = db.entries[current] || {};
+  const category = e.promptText ? e.promptCategory : promptFor(current).category;
+  const answered = !!$("#f-promptAnswer").value.trim();
+  const isToday = current === todayKey();
+  $("#swap-prompt").hidden = answered; // an answer always stays with its own question
+  $("#heavy-note").hidden = !HEAVY.has(category);
+  $("#gentle-btn").hidden = answered || !lowMood() || GENTLE.some((p) => p.category === category);
+  $("#closing-line").hidden = !isToday || !$("#f-goodThings").value.trim();
+  const low = isToday ? [0, 1, 2, 3, 4, 5, 6].filter((n) => { const m = db.entries[addDays(current, -n)]?.mood; return m === 1 || m === 2; }).length : 0;
+  $("#support-card").hidden = !isToday || !(lowMood() || low >= 4);
+  $("#support-text").textContent = low >= 4
+    ? "Your mood has been low on several days this week. That's a lot to carry alone. It may help to talk to someone you trust, a doctor or a counsellor."
+    : "Sounds like a rough day. Be gentle with yourself. You don't have to fill in everything tonight.";
+}
+
+function renderBanners() {
+  const box = $("#banners");
+  box.innerHTML = "";
+  const n = Object.keys(db.entries).filter((k) => hasContent(db.entries[k])).length;
+  const last = localStorage.getItem("daybook:lastBackup"), snooze = localStorage.getItem("daybook:backupSnooze");
+  if (n < 7 || (last && daysAgo(last) < 30) || (snooze && daysAgo(snooze) < 7)) return;
+  box.innerHTML = `<div class="card banner"><p>${last ? `Your last backup on this device was ${daysAgo(last)} days ago.` : "You haven't made a backup on this device yet."}</p>
+    <div class="btn-row"><button class="btn small primary" id="banner-backup">Back up now</button><button class="btn small" id="banner-later">Later</button></div></div>`;
+  $("#banner-backup").addEventListener("click", () => { downloadBackup(); renderBanners(); });
+  $("#banner-later").addEventListener("click", () => { localStorage.setItem("daybook:backupSnooze", todayKey()); renderBanners(); });
+}
 
 function renderToday({ fromSync = false } = {}) {
   const today = todayKey();
@@ -211,15 +283,18 @@ function renderToday({ fromSync = false } = {}) {
   $("#next-day").disabled = isToday;
 
   // scales & tags
-  $$("#mood-scale button").forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.v) === e.mood)));
-  $$("#energy-scale button").forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.v) === e.energy)));
+  $$("#mood-scale button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.v) === e.mood)));
+  $$("#energy-scale button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.v) === e.energy)));
   const tags = new Set(e.tags || []);
   $$("#tags .tag").forEach((b) => b.setAttribute("aria-pressed", String(tags.has(b.dataset.tag))));
+  const feelings = new Set(e.feelings || []);
+  $$("#feelings .tag").forEach((b) => b.setAttribute("aria-pressed", String(feelings.has(b.dataset.tag))));
 
   // prompt
   const p = e.promptText ? { text: e.promptText, category: e.promptCategory, source: e.promptSource } : promptFor(current);
   $("#prompt-text").textContent = p.text;
   $("#prompt-source").textContent = [p.category, p.source].filter(Boolean).join(" · ");
+  renderBanners();
 
   // text fields (never overwrite what you're typing right now)
   TEXT_FIELDS.forEach((f) => {
@@ -230,6 +305,7 @@ function renderToday({ fromSync = false } = {}) {
     if (el.value !== v) el.value = v;
     if (el.tagName === "TEXTAREA") autoGrow(el);
   });
+  renderExtras();
 
   // to-dos
   const tomorrow = addDays(current, 1);
@@ -241,68 +317,99 @@ function renderToday({ fromSync = false } = {}) {
   renderTodoList($("#tomorrow-todos"), tomorrow, "Plan tomorrow: what are the most important things to do?");
 
   const prev = addDays(current, -1);
-  const leftover = ((db.todos[prev] || {}).items || []).filter((t) => !t.done && !t.moved);
+  const leftover = db.todoItems(prev).filter((t) => !t.done && !t.moved);
   const rb = $("#rollover-btn");
   rb.hidden = !leftover.length || current > today;
   rb.textContent = `↪ Bring over ${leftover.length} unfinished to-do${leftover.length === 1 ? "" : "s"} from ${diff === 0 ? "yesterday" : shortDate(prev)}`;
 }
 
 function renderTodoList(ul, k, emptyText) {
-  const items = (db.todos[k] || {}).items || [];
+  if ($(".todo-edit", ul)) return; // don't pull the text away while it's being edited
+  const focusKey = ul.contains(document.activeElement) ? document.activeElement.dataset.fid : null;
   ul.dataset.empty = emptyText;
   ul.innerHTML = "";
-  items.forEach((t) => {
+  db.todoItems(k).forEach((t) => {
     const li = document.createElement("li");
     li.className = t.done ? "done" : "";
     const cb = document.createElement("input");
-    cb.type = "checkbox"; cb.checked = !!t.done; cb.setAttribute("aria-label", t.text);
+    cb.type = "checkbox"; cb.checked = !!t.done; cb.setAttribute("aria-label", t.text); cb.dataset.fid = "c" + t.id;
     cb.disabled = !!t.moved;
-    cb.addEventListener("change", () => updateTodos(k, (list) => list.map((x) => (x.id === t.id ? { ...x, done: cb.checked } : x))));
-    const span = document.createElement("span");
-    span.className = "todo-text"; span.textContent = t.text + (t.moved ? "  (moved to next day)" : "");
-    if (t.moved) span.style.color = "var(--ink-3)";
+    cb.addEventListener("change", () => changeTodo(() => db.putTodo(k, { ...t, done: cb.checked })));
+    const text = document.createElement("button");
+    text.type = "button"; text.className = "todo-text"; text.dataset.fid = "t" + t.id;
+    text.textContent = t.text + (t.moved ? "  (moved to next day)" : "");
+    if (t.moved) { text.classList.add("moved"); text.disabled = true; } else { text.title = "Tap to edit"; text.setAttribute("aria-label", `Edit: ${t.text}`); }
+    text.addEventListener("click", () => editTodo(k, t, text));
     const del = document.createElement("button");
     del.className = "del"; del.type = "button"; del.textContent = "×"; del.setAttribute("aria-label", `Delete ${t.text}`);
-    del.addEventListener("click", () => updateTodos(k, (list) => list.filter((x) => x.id !== t.id)));
-    li.append(cb, span, del);
+    del.addEventListener("click", () => removeTodo(k, t));
+    li.append(cb, text, del);
     ul.appendChild(li);
   });
+  if (focusKey) $(`[data-fid="${focusKey}"]`, ul)?.focus({ preventScroll: true });
 }
-function updateTodos(k, fn) {
-  const list = fn(((db.todos[k] || {}).items || []).slice());
-  db.saveTodos(k, list);
-  savedStatus();
-  renderToday();
+function changeTodo(fn) { fn(); savedStatus(); renderToday(); renderStreak(); }
+function editTodo(k, t, el) {
+  const input = document.createElement("input");
+  input.type = "text"; input.className = "todo-edit"; input.value = t.text; input.maxLength = 200; input.setAttribute("aria-label", "Edit to-do");
+  let finished = false;
+  const finish = (save) => {
+    if (finished) return;
+    finished = true;
+    const text = input.value.trim();
+    input.remove();
+    const now = db.todoItems(k).find((x) => x.id === t.id) || t; // keep a tick made meanwhile on another device
+    changeTodo(() => { if (save && text && text !== now.text) db.putTodo(k, { ...now, text }); });
+  };
+  input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") finish(true); if (ev.key === "Escape") finish(false); });
+  input.addEventListener("blur", () => finish(true));
+  el.replaceWith(input);
+  input.focus();
 }
+function removeTodo(k, t) {
+  // if this was carried over, give the original back so the task isn't lost
+  const orig = t.from && db.todoItems(t.from).find((x) => x.id === t.fromId && x.moved);
+  changeTodo(() => { db.deleteTodo(k, t.id); if (orig) db.putTodo(t.from, { ...orig, moved: false }); });
+  toast("To-do deleted", () => changeTodo(() => { db.putTodo(k, t); if (orig) db.putTodo(t.from, orig); }));
+}
+function toast(text, undo) {
+  $("#toast-text").textContent = text;
+  $("#toast").hidden = false;
+  $("#toast-undo").onclick = () => { $("#toast").hidden = true; undo(); };
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { $("#toast").hidden = true; }, 7000);
+}
+const nextOrder = (k) => db.todoItems(k).reduce((m, t) => Math.max(m, (t.o ?? 0) + 1), 0);
 $$(".todo-add").forEach((form) => form.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const input = $("input", form);
   const text = input.value.trim();
   if (!text) return;
   const k = form.dataset.target === "today" ? current : addDays(current, 1);
-  updateTodos(k, (list) => [...list, { id: uid(), text, done: false }]);
+  changeTodo(() => db.putTodo(k, { id: uid(), text, done: false, o: nextOrder(k) }));
   input.value = "";
   input.focus();
 }));
 $("#rollover-btn").addEventListener("click", () => {
   const prev = addDays(current, -1);
-  const prevItems = (db.todos[prev] || {}).items || [];
-  const moving = prevItems.filter((t) => !t.done && !t.moved);
-  if (!moving.length) return;
-  db.saveTodos(prev, prevItems.map((t) => (moving.includes(t) ? { ...t, moved: true } : t)));
-  updateTodos(current, (list) => [...list, ...moving.map((t) => ({ id: uid(), text: t.text, done: false }))]);
+  changeTodo(() => db.todoItems(prev).filter((t) => !t.done && !t.moved).forEach((t) => {
+    db.putTodo(prev, { ...t, moved: true });
+    db.putTodo(current, { id: uid(), text: t.text, done: false, o: nextOrder(current), from: prev, fromId: t.id });
+  }));
 });
 
 /* ======================= streak ======================= */
 function streakInfo() {
   let k = todayKey(), n = 0;
-  if (!hasContent(db.entries[k])) k = addDays(k, -1); // today not written yet doesn't break the streak
-  while (hasContent(db.entries[k])) { n++; k = addDays(k, -1); }
+  if (!isActive(k)) k = addDays(k, -1); // today not written yet doesn't break the streak
+  while (isActive(k)) { n++; k = addDays(k, -1); }
   return n;
 }
 function renderStreak() {
   const n = streakInfo();
-  $("#streak-chip").textContent = n >= 2 ? `🔥 ${n} days` : "";
+  const month = todayKey().slice(0, 7), m = Object.keys(db.entries).filter((k) => k.startsWith(month) && hasContent(db.entries[k])).length;
+  $("#streak-chip").textContent = n >= 2 ? `🔥 ${n} days` : m ? `${m} this month` : ""; // a missed day never shows as a zero
+  $("#streak-chip").title = n >= 2 ? "Days in a row" : "Entries this month";
 }
 
 /* ======================= HISTORY ======================= */
@@ -314,8 +421,7 @@ function renderHistory() {
   const { y, m } = calMonth;
   const first = new Date(y, m, 1);
   $("#cal-title").textContent = first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const now = new Date();
-  $("#cal-next").disabled = y > now.getFullYear() || (y === now.getFullYear() && m >= now.getMonth());
+  $("#cal-next").disabled = `${y}-${pad(m + 1)}` >= todayKey().slice(0, 7);
   const cal = $("#calendar");
   cal.innerHTML = "";
   // Monday-first week
@@ -333,9 +439,9 @@ function renderHistory() {
     b.textContent = d;
     if (k === today) b.classList.add("today");
     if (k > today) { b.classList.add("future"); b.disabled = true; }
-    if (hasContent(e)) b.classList.add("has");
+    if (isActive(k)) b.classList.add("has");
     if (e?.mood) b.classList.add("m" + e.mood);
-    b.setAttribute("aria-label", `${fmt(k, { dateStyle: "full" })}${e?.mood ? `, mood ${e.mood} ${MOOD_WORDS[e.mood]}` : ""}${hasContent(e) ? ", has entry" : ""}`);
+    b.setAttribute("aria-label", `${fmt(k, { dateStyle: "full" })}${e?.mood ? `, mood ${e.mood} ${MOOD_WORDS[e.mood]}` : ""}${hasContent(e) ? ", has entry" : isActive(k) ? ", has finished to-dos" : ""}`);
     if (k <= today) b.addEventListener("click", () => openDay(k));
     cal.appendChild(b);
   }
@@ -350,13 +456,19 @@ function renderHistory() {
 }
 function snippetOf(e) {
   const t = TEXT_FIELDS.map((f) => e[f]).filter(Boolean).join(" · ");
-  return esc(t.length > 140 ? t.slice(0, 140) + "…" : t || (e.mood ? `Mood ${e.mood} · Energy ${e.energy || "–"}` : ""));
+  const rest = [e.mood && `Mood ${e.mood}`, e.energy && `Energy ${e.energy}`, ...(e.feelings || []), ...(e.tags || [])].filter(Boolean).join(" · ");
+  return esc(t.length > 140 ? t.slice(0, 140) + "…" : t || rest);
 }
 function resultHTML(k, html) {
   const e = db.entries[k] || {};
   return `<button class="result" data-k="${k}"><b>${esc(fmt(k, { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}${e.mood ? ` · mood ${e.mood}` : ""}</b><span>${html}</span></button>`;
 }
-function bindResults(el) { $$(".result", el).forEach((b) => b.addEventListener("click", () => openDay(b.dataset.k))); }
+function bindResults(el) {
+  $$(".result", el).forEach((b) => b.addEventListener("click", () => {
+    // a match in tomorrow's to-do list opens today, where that list is written
+    openDay(b.dataset.k > todayKey() ? todayKey() : b.dataset.k);
+  }));
+}
 function renderSearch() {
   const q = $("#search").value.trim().toLowerCase();
   const box = $("#search-results");
@@ -364,14 +476,14 @@ function renderSearch() {
   if (!q) { box.hidden = true; return; }
   box.hidden = false;
   const hits = [];
-  for (const k of Object.keys(db.entries).sort().reverse()) {
-    const e = db.entries[k];
-    const todos = ((db.todos[k] || {}).items || []).map((t) => t.text);
-    const text = [e.promptText, ...TEXT_FIELDS.map((f) => e[f]), ...(e.tags || []), ...todos].filter(Boolean).join(" · ");
+  for (const k of [...new Set([...Object.keys(db.entries), ...db.todoDates()])].sort().reverse()) {
+    const e = db.entries[k] || {};
+    const todos = db.todoItems(k).map((t) => t.text);
+    const text = [...TEXT_FIELDS.map((f) => e[f]), ...(e.feelings || []), ...(e.tags || []), ...todos].filter(Boolean).join(" · ");
     const i = text.toLowerCase().indexOf(q);
     if (i < 0) continue;
     const start = Math.max(0, i - 50);
-    const snip = (start ? "…" : "") + esc(text.slice(start, i)) + "<mark>" + esc(text.slice(i, i + q.length)) + "</mark>" + esc(text.slice(i + q.length, i + q.length + 80)) + "…";
+    const snip = (start ? "…" : "") + esc(text.slice(start, i)) + "<mark>" + esc(text.slice(i, i + q.length)) + "</mark>" + esc(text.slice(i + q.length, i + q.length + 80)) + (text.length > i + q.length + 80 ? "…" : "");
     hits.push(resultHTML(k, snip));
     if (hits.length >= 50) break;
   }
@@ -382,7 +494,7 @@ function renderSearch() {
 /* ======================= TRENDS ======================= */
 $$("#range-picker button").forEach((b) => b.addEventListener("click", () => {
   rangeDays = Number(b.dataset.days);
-  $$("#range-picker button").forEach((x) => x.classList.toggle("active", x === b));
+  $$("#range-picker button").forEach((x) => { x.classList.toggle("active", x === b); x.setAttribute("aria-pressed", String(x === b)); });
   renderTrends();
 }));
 
@@ -392,9 +504,9 @@ function renderTrends() {
   const written = keys.filter((k) => hasContent(db.entries[k]));
   const avg = (f) => { const v = keys.map((k) => db.entries[k][f]).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   let done = 0, total = 0;
-  for (const [k, t] of Object.entries(db.todos)) {
+  for (const k of db.todoDates()) {
     if (k < start || k > end) continue;
-    (t.items || []).forEach((i) => { if (!i.moved) { total++; if (i.done) done++; } });
+    db.todoItems(k).forEach((i) => { if (!i.moved) { total++; if (i.done) done++; } });
   }
   const am = avg("mood"), ae = avg("energy");
   $("#stats").innerHTML = [
@@ -409,23 +521,26 @@ function renderTrends() {
 
   // tag insights
   const byTag = {};
-  keys.forEach((k) => { const e = db.entries[k]; if (!e.mood) return; (e.tags || []).forEach((t) => { (byTag[t] ||= []).push(e.mood); }); });
-  const rows = Object.entries(byTag).filter(([, v]) => v.length >= 2)
+  keys.forEach((k) => { const e = db.entries[k]; if (!e.mood) return; new Set([...(e.tags || []), ...(e.feelings || [])]).forEach((t) => { (byTag[t] ||= []).push(e.mood); }); });
+  const rows = Object.entries(byTag).filter(([, v]) => v.length >= 3)
     .map(([t, v]) => [t, v.reduce((a, b) => a + b, 0) / v.length, v.length]).sort((a, b) => b[1] - a[1]);
   $("#tag-insights").innerHTML = rows.length
     ? rows.map(([t, a, n]) => `<div class="tag-row"><span class="name">${esc(t)}</span><span class="bar"><i style="width:${(a / 5) * 100}%"></i></span><span class="val">${a.toFixed(1)} <span class="muted small">(${n}d)</span></span></div>`).join("")
-    : `<p class="muted small">Tag a few days (with a mood) in the check-in to see patterns here.</p>`;
+    : `<p class="muted small">Once a tag or feeling has at least 3 days with a mood, it shows up here.</p>`;
 }
 
 function drawChart(el, field, label, words, start, end, average) {
-  const W = 600, H = 190, L = 28, R = 12, T = 10, B = 26;
+  const W = Math.max(280, el.clientWidth || 600), H = 190, L = 28, R = 12, T = 10, B = 26;
   const n0 = dayNumber(start), n1 = dayNumber(end);
   const x = (k) => L + ((dayNumber(k) - n0) / Math.max(1, n1 - n0)) * (W - L - R);
   const y = (v) => T + ((5 - v) / 4) * (H - T - B);
   const pts = Object.keys(db.entries).filter((k) => k >= start && k <= end && db.entries[k][field]).sort()
     .map((k) => ({ k, v: db.entries[k][field] }));
 
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label} over the last ${rangeDays} days">`;
+  const lowest = pts.reduce((m, p) => (!m || p.v < m.v ? p : m), null), highest = pts.reduce((m, p) => (!m || p.v > m.v ? p : m), null);
+  const summary = `${label} over the last ${rangeDays} days: ` + (pts.length
+    ? `${pts.length} check-in${pts.length === 1 ? "" : "s"}, average ${average.toFixed(1)}, lowest ${lowest.v} on ${shortDate(lowest.k)}, highest ${highest.v} on ${shortDate(highest.k)}` : "no check-ins yet");
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(summary)}">`;
   s += `<g class="grid axis">`;
   for (let v = 1; v <= 5; v++) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
   const ticks = [start, addDays(start, Math.round((n1 - n0) / 2)), end];
@@ -462,7 +577,8 @@ function drawChart(el, field, label, words, start, end, average) {
     cross.setAttribute("x1", x(best.k)); cross.setAttribute("x2", x(best.k)); cross.setAttribute("visibility", "visible");
     tip.hidden = false;
     tip.textContent = `${shortDate(best.k)} · ${label} ${best.v} (${words[best.v]})`;
-    tip.style.left = r.left + (x(best.k) / W) * r.width + "px";
+    const half = tip.offsetWidth / 2 + 8; // keep it on the screen
+    tip.style.left = Math.min(Math.max(r.left + (x(best.k) / W) * r.width, half), document.documentElement.clientWidth - half) + "px";
     tip.style.top = r.top + (y(best.v) / H) * r.height + "px";
   };
   const leave = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
@@ -470,6 +586,8 @@ function drawChart(el, field, label, words, start, end, average) {
   svg.addEventListener("pointerdown", move);
   svg.addEventListener("pointerleave", leave);
 }
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (view === "trends") renderAll(); }, 200); });
 window.addEventListener("scroll", () => { $("#tooltip").hidden = true; }, { passive: true });
 
 /* ======================= SETTINGS ======================= */
@@ -477,26 +595,132 @@ function renderSettings() {
   const st = $("#sync-status");
   if (db.mode === "local") {
     st.innerHTML = `<b>Saved on this device only.</b> Sync isn't set up in this copy of the app.`;
-    $("#sign-out").hidden = true;
+    $("#sign-out").hidden = $("#sign-out-note").hidden = true;
+    $("#sync-detail").textContent = "";
     $("#leftover-box").hidden = true;
   } else {
     st.innerHTML = `<b>Sync is on.</b> Signed in as ${esc(db.user?.email)}. ${navigator.onLine ? "" : "<br><span class='muted small'>You're offline. Changes will sync when you reconnect.</span>"}`;
-    $("#sign-out").hidden = false;
+    $("#sign-out").hidden = $("#sign-out-note").hidden = false;
+    $("#sync-detail").textContent = (db.sync.pending ? "Some changes are saved here and still waiting to reach the cloud." : db.sync.fromCache ? "" : "Everything is in the cloud.")
+      + (db.persistent ? "" : " Offline saving isn't available in this browser window, so stay online while you write (private windows cause this).");
     const left = db.localLeftovers();
     const uploaded = localStorage.getItem("daybook:leftoversUploaded");
     $("#leftover-box").hidden = !left || !!uploaded;
     if (left) $("#leftover-text").textContent = `This device still has ${left.count} item(s) you wrote before sync was set up.`;
   }
   const theme = localStorage.getItem("daybook:theme") || "auto";
-  $$("#theme-picker button").forEach((b) => b.classList.toggle("active", b.dataset.theme === theme));
+  $$("#theme-picker button").forEach((b) => { b.classList.toggle("active", b.dataset.theme === theme); b.setAttribute("aria-pressed", String(b.dataset.theme === theme)); });
+  $("#day-end").value = String(dayEnd());
+  const last = localStorage.getItem("daybook:lastBackup");
+  $("#last-backup").textContent = "Last backup on this device: " + (!last ? "never" : daysAgo(last) <= 0 ? "today" : `${daysAgo(last)} day${daysAgo(last) === 1 ? "" : "s"} ago`);
+  const hasPin = !!localStorage.getItem("daybook:pin");
+  $("#pin-status").textContent = hasPin ? "A PIN is set on this device." : "Off. Set a PIN if other people sometimes use this device.";
+  $("#pin-setup").hidden = hasPin;
+  $("#pin-remove").hidden = $("#pin-lock-now").hidden = !hasPin;
+  renderReminder();
 }
-$("#sign-out").addEventListener("click", () => { flushSave(); db.signOut(); });
+async function signOutHere(showError) {
+  flushSave();
+  try {
+    const cleared = await db.signOutAndClear();
+    ["pin", "pinTries"].forEach((x) => localStorage.removeItem("daybook:" + x));
+    if (!cleared) sessionStorage.setItem("daybook:note", "Signed out. The offline copy couldn't be removed because Daybook is open in another tab. Close the other tabs, then clear this site's data in your browser settings.");
+    location.reload();
+  } catch (e) { showError(e.message); }
+}
+$("#sign-out").addEventListener("click", async () => {
+  $("#sign-out").disabled = true;
+  $("#sync-detail").textContent = "Checking that everything is synced…";
+  await signOutHere((m) => { $("#sync-detail").textContent = m; });
+  $("#sign-out").disabled = false;
+});
+$("#day-end").addEventListener("change", (ev) => {
+  flushSave();
+  const wasToday = current === todayKey();
+  localStorage.setItem("daybook:dayEnd", ev.target.value);
+  lastSeenToday = todayKey();
+  if (wasToday || current > lastSeenToday) current = lastSeenToday;
+  renderAll();
+});
+
+/* ---- daily reminder, through the phone's own calendar ---- */
+function reminderTimes() {
+  const [h, m] = ($("#remind-time").value || "21:30").split(":").map(Number);
+  const start = new Date(); start.setHours(h, m, 0, 0);
+  if (start <= new Date()) start.setDate(start.getDate() + 1);
+  const f = (d) => `${toKey(d).replace(/-/g, "")}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+  return { from: f(start), to: f(new Date(start.getTime() + 10 * 60000)) };
+}
+const appUrl = () => location.origin + location.pathname;
+function renderReminder() {
+  $("#remind-time").value = localStorage.getItem("daybook:remindAt") || "21:30";
+  const { from, to } = reminderTimes();
+  $("#remind-google").href = "https://calendar.google.com/calendar/render?" + new URLSearchParams({
+    action: "TEMPLATE", text: "Write in Daybook", details: appUrl(), dates: `${from}/${to}`, recur: "RRULE:FREQ=DAILY",
+    ctz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+}
+$("#remind-time").addEventListener("change", (ev) => { if (ev.target.value) localStorage.setItem("daybook:remindAt", ev.target.value); renderReminder(); });
+$("#remind-ics").addEventListener("click", () => {
+  const { from, to } = reminderTimes();
+  download("daybook-reminder.ics", ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Daybook//Reminder//EN", "BEGIN:VEVENT",
+    `UID:daybook-${uid()}@daybook`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}`, `DTSTART:${from}`, `DTEND:${to}`,
+    "RRULE:FREQ=DAILY", "SUMMARY:Write in Daybook", `DESCRIPTION:${appUrl()}`, "BEGIN:VALARM", "ACTION:DISPLAY",
+    "DESCRIPTION:Write in Daybook", "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n"), "text/calendar");
+});
+
+/* ---- app lock (a PIN on this device; keeps casual eyes out, not encryption) ---- */
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+async function pinHash(pin, salt) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return b64(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: Uint8Array.from(atob(salt), (c) => c.charCodeAt(0)), iterations: 200000 }, key, 256));
+}
+function lockNow() { document.activeElement?.blur(); flushSave(); locked = true; showScreens(); }
+$("#pin-save").addEventListener("click", async () => {
+  const p = $("#pin-new").value, msg = $("#pin-msg");
+  if (!/^\d{4,12}$/.test(p)) { msg.textContent = "Use 4 to 12 digits."; return; }
+  if (p !== $("#pin-new2").value) { msg.textContent = "The two PINs don't match."; return; }
+  const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+  localStorage.setItem("daybook:pin", JSON.stringify({ salt, hash: await pinHash(p, salt) }));
+  $("#pin-new").value = $("#pin-new2").value = "";
+  msg.textContent = "PIN set.";
+  renderSettings();
+});
+$("#pin-remove").addEventListener("click", () => { localStorage.removeItem("daybook:pin"); $("#pin-msg").textContent = "PIN removed."; renderSettings(); });
+$("#pin-lock-now").addEventListener("click", lockNow);
+$("#lock-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const box = $("#lock-error"), fail = (t) => { box.hidden = false; box.textContent = t; };
+  const tries = JSON.parse(localStorage.getItem("daybook:pinTries") || '{"n":0,"until":0}');
+  if (Date.now() < tries.until) { fail(`Too many tries. Wait ${Math.ceil((tries.until - Date.now()) / 1000)} seconds.`); return; }
+  const pin = $("#lock-pin").value;
+  $("#lock-pin").value = "";
+  const saved = JSON.parse(localStorage.getItem("daybook:pin") || "null");
+  if (saved && (await pinHash(pin, saved.salt)) !== saved.hash) {
+    const n = tries.n + 1;
+    localStorage.setItem("daybook:pinTries", JSON.stringify({ n, until: n % 5 === 0 ? Date.now() + 30000 : 0 }));
+    fail("That PIN is wrong."); return;
+  }
+  localStorage.removeItem("daybook:pinTries");
+  box.hidden = true; locked = false;
+  $("#lock-forgot-text").hidden = true;
+  showScreens();
+});
+let forgotArmed = false;
+$("#lock-forgot").addEventListener("click", async () => {
+  const t = $("#lock-forgot-text");
+  t.hidden = false;
+  if (db.mode === "local") { t.textContent = "This copy of Daybook has no login, so a forgotten PIN can't be reset here."; return; }
+  if (!forgotArmed) { forgotArmed = true; t.textContent = "You can sign out and sign in again with your email and password. That removes the PIN; your journal is kept. Tap “Forgot PIN?” again to sign out."; return; }
+  t.textContent = "Checking that everything is synced…";
+  await signOutHere((m) => { t.textContent = m; });
+});
 $("#leftover-upload").addEventListener("click", async () => {
   const left = db.localLeftovers();
   if (!left) return;
-  const n = await db.importAll(left.data);
+  let res;
+  try { res = await db.importAll(left.data); } catch (e) { $("#leftover-text").textContent = e.message; return; }
   localStorage.setItem("daybook:leftoversUploaded", "1");
-  $("#leftover-text").textContent = `Done: copied ${n} item(s) into your synced journal.`;
+  $("#leftover-text").textContent = `Done: copied ${res.added} item(s) into your synced journal.`;
   $("#leftover-upload").hidden = true;
 });
 $$("#theme-picker button").forEach((b) => b.addEventListener("click", () => {
@@ -504,17 +728,47 @@ $$("#theme-picker button").forEach((b) => b.addEventListener("click", () => {
   document.documentElement.dataset.theme = b.dataset.theme;
   renderSettings();
 }));
-$("#export-btn").addEventListener("click", () => {
-  flushSave();
-  const blob = new Blob([JSON.stringify(db.exportAll(), null, 2)], { type: "application/json" });
+function download(name, content, type) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `daybook-backup-${todayKey()}.json`;
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function downloadBackup() {
+  flushSave();
+  download(`daybook-backup-${todayKey()}.json`, JSON.stringify(db.exportAll(), null, 2), "application/json");
   localStorage.setItem("daybook:lastBackup", todayKey());
   $("#backup-msg").textContent = `Backup downloaded (${Object.keys(db.entries).length} days). Keep the file somewhere safe.`;
+}
+function journalAsText() {
+  const days = [...new Set([...Object.keys(db.entries).filter((k) => hasContent(db.entries[k])), ...db.todoDates().filter((k) => db.todoItems(k).length)])].sort();
+  const out = [`# Daybook`, `${days.length} days, saved on ${fmt(todayKey(), { dateStyle: "long" })}`];
+  for (const k of days) {
+    const e = db.entries[k] || {};
+    out.push(`## ${k} (${fmt(k, { weekday: "long" })})`);
+    const facts = [e.mood && `Mood: ${e.mood}/5 (${MOOD_WORDS[e.mood]})`, e.energy && `Energy: ${e.energy}/5 (${ENERGY_WORDS[e.energy]})`,
+      e.feelings?.length && `Feelings: ${e.feelings.join(", ")}`, e.tags?.length && `Tags: ${e.tags.join(", ")}`].filter(Boolean);
+    if (facts.length) out.push(facts.join("  \n"));
+    const add = (title, v) => { if ((v || "").trim()) out.push(`**${title}**\n\n${v.trim()}`); };
+    add(e.promptText || "Today's question", e.promptAnswer);
+    add("On my mind", e.worries);
+    add("In my control, one small step", e.control);
+    add("Goal for tomorrow", e.goal);
+    add("When and where", e.goalPlan);
+    add("Three good things", e.goodThings);
+    const todos = db.todoItems(k);
+    if (todos.length) out.push("**To-dos for this day**\n\n" + todos.map((t) => `- [${t.done ? "x" : " "}] ${t.text}${t.moved ? " (moved to next day)" : ""}`).join("\n"));
+  }
+  return out.join("\n\n") + "\n";
+}
+$("#export-btn").addEventListener("click", () => { downloadBackup(); renderSettings(); });
+$("#export-md").addEventListener("click", () => {
+  flushSave();
+  download(`daybook-journal-${todayKey()}.md`, journalAsText(), "text/markdown");
+  $("#backup-msg").textContent = "Readable copy downloaded. To restore into Daybook later you still need the backup file.";
 });
+$("#import-btn").addEventListener("click", () => $("#import-file").click());
 $("#import-file").addEventListener("change", async (ev) => {
   const file = ev.target.files[0];
   ev.target.value = "";
@@ -522,8 +776,8 @@ $("#import-file").addEventListener("change", async (ev) => {
   try {
     const data = JSON.parse(await file.text());
     if (data.app !== "Daybook") throw new Error("This doesn't look like a Daybook backup file.");
-    const n = await db.importAll(data);
-    $("#backup-msg").textContent = `Restored. ${n} day(s) were added or updated. Nothing newer was overwritten.`;
+    const { added, skipped } = await db.importAll(data);
+    $("#backup-msg").textContent = `Restored. ${added} item(s) added or updated, ${skipped} skipped because this journal already has the same or newer.`;
   } catch (err) {
     $("#backup-msg").textContent = "Couldn't restore: " + err.message;
   }
@@ -569,6 +823,9 @@ $("#auth-reset").addEventListener("click", async () => {
     box.textContent = "Password reset email sent. Check your inbox (and spam folder).";
   } catch (e) { authError(e); }
 });
+
+const note = sessionStorage.getItem("daybook:note");
+if (note) { sessionStorage.removeItem("daybook:note"); authError({ message: note }); }
 
 /* ======================= go ======================= */
 db.init().catch((err) => {
